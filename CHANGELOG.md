@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.3
+
+- **Team computers take more.** A computer nobody is at now takes agents up to 90% processor instead of 85%, and one you are at up to 65% instead of 50%.
+
+### Русский
+
+- **Компьютеры команды берут больше.** Компьютер, за которым никто не сидит, теперь загружается агентами до 90% процессора вместо 85%, а тот, за которым ты работаешь, — до 65% вместо 50%.
+
 ## 0.20.2
 
 - **You see where each agent works, and why there.** With team computers chosen, the "Team" board names every agent's computer and shows how busy each team computer is, with 👤 where you are at it. The line about a started agent says why the bot passed the computers ahead of it, for example "PC is 92% busy, you are at it".
