@@ -2100,3 +2100,16 @@ test('a head has five agents at most until the user picks more under /team; the 
   h.runs[0].finish({ text: 'ok' })
   await turn
 })
+
+test('an agent on a paused computer keeps what comes for it and starts by itself when the pause ends', async () => {
+  const h = start()
+  h.topics.set(KEY, { mode: 'all', head: `${GROUP}:9`, workerName: 'Ads' })
+  h.registry.pause('pc', 0)
+  await h.text('the shop next')
+  await h.processQueue(KEY)
+  assert.equal(h.runs.length, 0)
+  assert.ok(h.said().some(x => /PC.{0,4} is paused until you end it: I'll go on by myself after/.test(x)), h.said().join(' | '))
+  await h.tap('dvz:off:pc')
+  await until(() => h.runs.length === 1)
+  h.runs[0].finish({ text: 'ok' })
+})

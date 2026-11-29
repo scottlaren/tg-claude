@@ -61,6 +61,7 @@ import { answeredCount, createSurveyStore, newSurvey, surveyMarkdown, surveyResu
 import { appEmoji, animatePayload, claudeEmoji, hashtag, plainEmoji, thinkingStatus, toolStatus, writingStatus } from './emoji.ts'
 import { topicTitle } from '../claude/title.ts'
 import { createTeamServer, isTeamTool, TEAM_READ, TEAM_SERVER, type TeamHandlers } from '../claude/team-tools.ts'
+import { placeAgent, LOAD_FRESH_MS, BUSY_MAX, PRESENT_MAX, type Seat } from '../placement.ts'
 import { createModelCatalog, type ModelCatalog } from '../models.ts'
 import { createNetWatch } from '../claude/netwatch.ts'
 import { createDrafter, type Drafter } from './drafter.ts'
@@ -1831,6 +1832,64 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
     }).catch(() => {})
   })
   // --- teams: a head topic starts agents, each a topic of its own; their reports wake the head ---------------
+  // --- placing agents on the team's computers (placement.ts, docs/agent-placement.md) ------------------------------
+  // Agents placed on a computer since its last load report: it doesn't know of them yet
+  const placements = new Map<string, number[]>()
+  const placedOn = (id: string) => placements.set(id, [...(placements.get(id) ?? []).filter(t => Date.now() - t < LOAD_FRESH_MS), Date.now()])
+  const knownComputers = () => {
+    const live = gateway.devices()
+    return [...live.map(d => ({ id: d.id, name: d.name })), ...registry.list().filter(r => !live.some(d => d.id === r.id))]
+  }
+  const seats = (): Seat[] => knownComputers().map(c => {
+    const d = gateway.device(c.id)
+    const since = d?.load?.at ?? Date.now() - LOAD_FRESH_MS
+    return { id: c.id, name: c.name, online: !!d, locked: d?.locked, paused: isPaused(c.id), apps: d?.apps, load: d?.load, fresh: (placements.get(c.id) ?? []).filter(t => t > since).length }
+  })
+  // --- a computer the user took for themselves (a game, a recording): no agent starts or works there until it ends ---
+  const pausedUntil = (id?: string) => {
+    const until = id ? registry.pausedUntil(id) : undefined
+    return until !== undefined && (until === 0 || until > Date.now()) ? until : undefined
+  }
+  const isPaused = (id?: string) => pausedUntil(id) !== undefined
+  const pauseEnd = (until: number) => (until ? tr(`until ${clockOf(until)}`, `до ${clockOf(until)}`) : tr('until you end it', 'пока не снимешь'))
+  const pauseFor = (id: string) => `${deviceName(id)} is paused by the user for their own use, ${pausedUntil(id) ? `until ${clockOf(pausedUntil(id)!)}` : 'until they end it'}`
+  // Agents told once that they wait
+  const pauseNoted = new Set<string>()
+  function endPause(id: string) {
+    registry.pause(id, undefined)
+    log.info('computer pause ended', { id })
+    for (const [k, t] of [...topics.entries()]) {
+      if (!t.head || t.deviceId !== id) continue
+      pauseNoted.delete(k)
+      processQueue(k)
+    }
+  }
+  setInterval(() => {
+    for (const [id, until] of registry.paused()) {
+      if (!until || until > Date.now()) continue
+      endPause(id)
+      void sendRich(cfg.ownerIds[0], undefined, tr(`▶️ The pause of **${mdText(deviceName(id))}** is over: agents work there again.`, `▶️ Пауза **${mdText(deviceName(id))}** закончилась: агенты снова работают там.`)).catch(() => {})
+    }
+  }, 30_000).unref()
+
+  // Computers since unpaired drop out of the list by themselves
+  const teamDevicesOf = (headKey: string) => (topics.get(headKey).teamDevices ?? []).filter(id => knownComputers().some(c => c.id === id))
+  // Where the agent of a head would land: in the list or outside it, or nowhere chosen
+  function teamSeatOf(headKey: string, input: Record<string, unknown>): 'in' | 'out' | null {
+    const order = teamDevicesOf(headKey)
+    if (!order.length) return null
+    if (!input.device) return 'in'
+    const id = findComputer(gateway.devices(), String(input.device))?.id ?? String(input.device)
+    return order.includes(id) ? 'in' : 'out'
+  }
+  // The head's project on another computer: its branch pushed, the clone there made or brought up to it
+  async function projectThere(headKey: string, dev: { id: string, name: string }): Promise<Project | string> {
+    const said = await syncBranch(headKey, { computer: dev.id })
+    const name = said.match(/ is on .+?, in the project "([^"]+)"/)?.[1]
+    if (!name) return said
+    return (await gateway.refreshProjects(dev.id)).find(x => !x.worktreeOf && x.name === name) ?? `${dev.name} doesn't list the project ${name}.`
+  }
+
   // How many agents one head may have at once: the user picks in /team. They run at most MAX_PARALLEL at a time
   // whatever the choice, so a bigger team costs Claude limits, not the server
   const AGENTS_DEFAULT = 5
@@ -1986,7 +2045,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
   }
 
   // chained: this start is the moment an agent waited for, past the check it went through when it was asked for
-  function teamOf(headKey: string, chained?: { branch?: string }): TeamHandlers {
+  function teamOf(headKey: string, chained?: { branch?: string, device?: string }): TeamHandlers {
     const { chatId, topicId: headTopic } = parseKey(headKey)
     const sameName = (list: { name: string }[], name: string) => list.some(w => w.name.toLowerCase() === name.trim().toLowerCase())
     const find = (name: string) => workersOf(headKey).find(k => topics.get(k).workerName?.toLowerCase() === name.trim().toLowerCase())
@@ -2012,9 +2071,27 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         }
         const online = gateway.devices()
         const want = a.device?.trim().toLowerCase()
-        const dev = want ? online.find(d => d.id.toLowerCase() === want || d.name.toLowerCase() === want)
-          : (head.deviceId && gateway.device(head.deviceId)) || (online.length === 1 ? online[0] : undefined)
+        // The bot places it among the team's computers; one that follows another agent stays where that one's branch is
+        const follows = !want && chained?.device ? gateway.device(chained.device) : undefined
+        const order = teamDevicesOf(headKey)
+        const placed = !want && !follows && order.length ? placeAgent(order, seats(), { app: a.app }) : undefined
+        if (placed && 'none' in placed) return `${placed.none} Name a computer (device) to start it elsewhere; one outside the team's computers needs the user's yes.`
+        if (placed && 'outside' in placed) return `${placed.why}. Start it with device "${placed.outside.name}": the user confirms with a button, as it is not one of the team's computers.`
+        let dev = want ? online.find(d => d.id.toLowerCase() === want || d.name.toLowerCase() === want)
+          : follows || (placed && 'to' in placed && gateway.device(placed.to.id)) || (head.deviceId && gateway.device(head.deviceId)) || (online.length === 1 ? online[0] : undefined)
         if (!dev) return `${want ? `Computer «${a.device}» is not online.` : 'Name the computer (device).'} Online: ${online.map(d => `${d.name} (id ${d.id})`).join(', ') || 'none'}.`
+        if (isPaused(dev.id)) return `${pauseFor(dev.id)}: no agent starts there. ${order.length ? 'Leave device out to place it on the team\'s other computers, or' : 'Pick'} another computer.`
+        let why = placed && 'to' in placed ? placed.why : ''
+        // On another computer the head's project goes there through git; one the bot chose falls back to the head's own
+        if (!a.project && !a.new_project && head.deviceId && head.projectId && dev.id !== head.deviceId) {
+          const there = await projectThere(headKey, dev)
+          if (typeof there !== 'string') a = { ...a, project: there.id }
+          else if (placed && gateway.device(head.deviceId)) {
+            why = `${why}; but the project could not go to ${dev.name} (${there}), so it runs on ${deviceName(head.deviceId)}`
+            dev = gateway.device(head.deviceId)!
+          } else return there
+        }
+        if (placed) placedOn(dev.id)
         let project: Project | undefined
         if (a.new_project) {
           const out = await gateway.request(dev.id, { projectId: '', bindingVersion: 0, tool: 'create_project', params: { name: a.new_project } })
@@ -2047,7 +2124,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         const shown = await sayFolded(key, `<b>${topicA(headKey, tr('🧭 Task from the head', '🧭 Задача от хеда'))}</b> · ${esc(placeOf(t))} · 🧠 ${esc(mindOf(t))}`, a.task)
         await sendRich(chatId, headTopic, `${tr('🤖 Agent started', '🤖 Запущен агент')} **${topicMd(key, a.name)}** · ${placeOf(t)} · 🧠 ${mindOf(t)}`).catch(() => {})
         enqueue(chatId, topic.message_thread_id, `${HEAD_TASK}\n${a.task}`, { reply: false, shownId: shown?.message_id })
-        return `Started «${a.name}» on ${dev.name}, project ${project.name} (${project.path})${worktree ? `, its own branch ${worktree.branch}: merge it into yours after its report` : ''}, ${a.model}/${a.effort}.${topicUrl(key) ? ` Its topic: ${topicUrl(key)}` : ''} It works in parallel; its report arrives here as a message when its turn ends. End your turn unless you have other work.`
+        return `Started «${a.name}» on ${dev.name}${why ? ` (placed by load: ${why})` : ''}, project ${project.name} (${project.path})${worktree ? `, its own branch ${worktree.branch}: merge it into yours after its report` : ''}, ${a.model}/${a.effort}.${topicUrl(key) ? ` Its topic: ${topicUrl(key)}` : ''} It works in parallel; its report arrives here as a message when its turn ends. End your turn unless you have other work.`
       },
 
       async message({ agent, text, now, doing }) {
@@ -2058,6 +2135,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         const shown = await sayFolded(k, `<b>${topicA(headKey, tr('🧭 Head:', '🧭 Хед:'))}</b>`, text)
         const busy = live.get(k)?.busy
         enqueue(chatId, parseKey(k).topicId, `${HEAD_MESSAGE}\n${text}`, { reply: false, shownId: shown?.message_id, rush: now })
+        if (isPaused(topics.get(k).deviceId)) return `Delivered; ${pauseFor(topics.get(k).deviceId!)}: «${agent}» gets it when the pause ends.`
         if (!busy) return 'Delivered; the agent is on it.'
         return now ? 'Delivered; the agent is busy and gets it after its current step.' : 'Delivered; the agent is busy and gets it after its current turn.'
       },
@@ -2163,7 +2241,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
     topics.set(headKey, { waitingAgents: waiting.filter(w => !next.includes(w)) })
     for (const w of next) {
       const { after: _after, ...agent } = w
-      teamOf(headKey, { branch: finished.worktree?.branch }).start({
+      teamOf(headKey, { branch: finished.worktree?.branch, device: finished.deviceId }).start({
         ...agent, task: `${w.task}\n\n[Report of the agent “${finished.workerName}”, which this task waited for:]\n${trunc(body || '(no text)', 6000)}`,
       }).then(said => {
         log.info('chain goes on', { head: headKey, name: w.name, said: said.slice(0, 80) })
@@ -2289,13 +2367,41 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
 
   const agentsLine = () => {
     const tasks = count(cfg.maxParallel, ['task', 'tasks'], ['задача', 'задачи', 'задач'])
-    return tr(`**Agents at most** in this topic, below. The server runs ${tasks} at once, the rest wait their turn.`, `**Сколько агентов можно** в этом топике, ниже. На сервере разом идёт ${tasks}, остальные ждут очереди.`)
+    return [
+      tr(`**Agents at most** in this topic, below. The server runs ${tasks} at once, the rest wait their turn.`, `**Сколько агентов можно** в этом топике, ниже. На сервере разом идёт ${tasks}, остальные ждут очереди.`),
+      tr(
+        `**Team computers**, below, in order: an agent goes to the first one under ${BUSY_MAX}% processor (${PRESENT_MAX}% while you are at it); with all of them busy, to the least busy; a task for an app, to where the app is. With none ticked, agents go to the head's computer.`,
+        `**Компьютеры команды**, ниже, по порядку: агент идёт на первый, где процессор ниже ${BUSY_MAX}% (${PRESENT_MAX}%, пока ты за ним); заняты все — на наименее загруженный; задача с программой — туда, где программа. Ничего не отмечено — агенты идут на компьютер хеда.`,
+      ),
+    ].join('\n\n')
   }
   const agentsKb = (key: string) => {
     const kb = new InlineKeyboard()
     for (const n of AGENTS_CHOICES) kb.text(`${n === agentsMax(key) ? '• ' : ''}${n}`, `tma:${n}`)
+    const order = teamDevicesOf(key)
+    const all = knownComputers()
+    for (const [i, id] of order.entries()) {
+      const c = all.find(x => x.id === id)!
+      kb.row().text(`✅ ${i + 1}. ${iconOf({ id, os: deviceOs(id) })} ${c.name}`, `tmd:${id}`)
+      if (i) kb.text('⬆️', `tmu:${id}`)
+    }
+    for (const c of all.filter(x => !order.includes(x.id))) kb.row().text(`➕ ${iconOf({ id: c.id, os: deviceOs(c.id) })} ${c.name}`, `tmd:${c.id}`)
     return kb
   }
+  // Ticked goes to the end of the order, unticked leaves it; ⬆️ moves one up a place
+  bot.callbackQuery(/^tm([du]):([\w.-]{1,40})$/, async ctx => {
+    const key = topicKey(ctx.chat!.id, topicOf(ctx.callbackQuery.message))
+    const id = ctx.match[2]
+    if (topics.get(key).head || !knownComputers().some(c => c.id === id)) return ctx.answerCallbackQuery()
+    const order = teamDevicesOf(key)
+    const at = order.indexOf(id)
+    const next = ctx.match[1] === 'd' ? (at < 0 ? [...order, id] : order.filter(x => x !== id))
+      : at > 0 ? [...order.slice(0, at - 1), id, order[at - 1], ...order.slice(at + 1)] : order
+    topics.set(key, { teamDevices: next.length ? next : undefined })
+    log.info('team computers', { key, order: next })
+    await ctx.answerCallbackQuery(next.length ? next.map(deviceName).join(' → ') : tr("The head's computer", 'Компьютер хеда'))
+    await ctx.editMessageReplyMarkup({ reply_markup: agentsKb(key) }).catch(() => {})
+  })
   bot.callbackQuery(/^tma:(\d+)$/, async ctx => {
     const key = topicKey(ctx.chat!.id, topicOf(ctx.callbackQuery.message))
     const n = Number(ctx.match[1])
@@ -2869,6 +2975,9 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         ...(actions.length ? [actions] : []),
         ...(many || own ? [[{ text: tr(`🧠 Claude profile: ${own ?? 'as the topics'}`, `🧠 Профиль Claude: ${own ?? 'как у топиков'}`), data: `dvp:${id}` }]] : []),
         ...others.map(x => [{ text: tr(`📦 Settings to ${x.name}`, `📦 Настройки на ${x.name}`), data: `stm:${id}:${x.id}` }]),
+        ...(!isCloud(id) ? [[pausedUntil(id) !== undefined
+          ? { text: tr(`▶️ End the pause (${pauseEnd(pausedUntil(id)!)})`, `▶️ Снять паузу (${pauseEnd(pausedUntil(id)!)})`), data: `dvz:off:${id}` }
+          : { text: tr('🎮 Pause: no agents here', '🎮 Пауза: без агентов'), data: `dvz:menu:${id}` }]] : []),
         ...(awake !== undefined ? [[{ text: awake ? tr('☕ Stays awake during tasks: on', '☕ Не засыпать во время задач: вкл') : tr('💤 Stays awake during tasks: off', '💤 Не засыпать во время задач: выкл'), data: `kaw:${awake ? 'off' : 'on'}:${id}` }]] : []),
         ...(!r.legacy && !isCloud(id) ? [[{ text: tr('🔌 Unlink', '🔌 Отвязать'), data: `rv:${id}` }]] : []),
         [{ text: tr('← All computers', '← Все компьютеры'), data: 'dvs' }],
@@ -2936,6 +3045,38 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
     const card = deviceCard(id)
     if (card) await drawDevices(ctx, card)
   })
+  // A pause: the user takes the computer for themselves. Agents at work there stop at their next step (the permission
+  // check turns them back) and go on when it ends; the user's own topics there answer as ever
+  bot.callbackQuery(/^dvz:(menu|off|1|3|8|0):([\w-]+)$/, async ctx => {
+    const [, what, id] = ctx.match
+    if (isCloud(id) || !knownComputers().some(c => c.id === id)) return ctx.answerCallbackQuery(tr('Already unlinked', 'Уже отвязан'))
+    if (what === 'menu') {
+      await ctx.answerCallbackQuery()
+      return drawDevices(ctx, {
+        md: [
+          tr(`### 🎮 Pause on ${mdText(deviceName(id))}`, `### 🎮 Пауза на ${mdText(deviceName(id))}`),
+          tr('No agent starts there and none works there: those at work stop after their current step and go on by themselves when the pause ends. Your own topics on it answer you as ever.', 'Агенты туда не идут и там не работают: занятые остановятся после текущего шага и сами продолжат после паузы. Твои собственные топики на нём отвечают как обычно.'),
+        ].join('\n\n'),
+        rows: [
+          [{ text: tr('1 hour', '1 час'), data: `dvz:1:${id}` }, { text: tr('3 hours', '3 часа'), data: `dvz:3:${id}` }, { text: tr('8 hours', '8 часов'), data: `dvz:8:${id}` }],
+          [{ text: tr('Until I end it', 'Пока не сниму'), data: `dvz:0:${id}` }],
+          [{ text: tr('← Back', '← Назад'), data: `dv:${id}` }],
+        ],
+      })
+    }
+    if (what === 'off') {
+      endPause(id)
+      await ctx.answerCallbackQuery(tr('▶️ Agents work there again', '▶️ Агенты снова работают там'))
+    } else {
+      const until = what === '0' ? 0 : Date.now() + Number(what) * 3600_000
+      registry.pause(id, until)
+      log.info('computer paused', { id, until })
+      await ctx.answerCallbackQuery(tr(`⏸ Paused ${pauseEnd(until)}`, `⏸ Пауза ${pauseEnd(until)}`))
+    }
+    const card = deviceCard(id)
+    if (card) await drawDevices(ctx, card)
+  })
+
   // A computer's Claude profile: its topics run on it, except those that picked their own
   bot.callbackQuery(/^dvp:([\w-]+)$/, async ctx => {
     const id = ctx.match[1]
@@ -5061,6 +5202,9 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
       const key = topicKey(chatId, topicId)
       // Second line behind interrupt(): after Stop no tool call gets through, whatever the CLI still tries
       if (l.abort?.signal.aborted) return { behavior: 'deny', message: 'Stopped by the user.', interrupt: true }
+      // The user took the computer for themselves: an agent there stops at its next step and goes on after
+      const own = topics.get(key)
+      if (own.head && isPaused(own.deviceId)) return { behavior: 'deny', message: `${pauseFor(own.deviceId!)}: stop here. End your turn now with a short report of what is done and what is left; you go on by yourself when the pause ends.` }
       const nightShift = shiftOf(key)
       if (nightShift && (tool === 'AskUserQuestion' || tool === ASK_SURVEY)) return { behavior: 'deny', message: 'This is a night shift: the user is asleep and nobody answers until morning. Decide yourself, and say in the summary or the report what you decided and why.' }
       if (tool === 'AskUserQuestion' && HOST_TOOLS.has(tool)) return askUser(chatId, topicId, l, input, signal)
@@ -5129,7 +5273,10 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         if (turnMode(key) === 'read' && !TEAM_READ.has(tool)) return { behavior: 'deny', message: 'The topic is in "Read only" mode: starting agents and giving them tasks is not allowed.' }
         // An agent inherits this topic's mode wherever it runs, so a task elsewhere must not get there unseen: "no
         // questions" was given for here. Between the user's own computers it stands; a cloud topic can't reach them by it
-        if (tool === 'mcp__team__start_agent' && agentCrosses(key, input) && !l.allowAll && !(turnMode(key) === 'all' && topics.get(key).deviceId && !isCloud(topics.get(key).deviceId))) {
+        // The team's computers were chosen by the user: an agent goes among them unasked, and outside them only with a yes
+        const seat = tool === 'mcp__team__start_agent' ? teamSeatOf(key, input) : null
+        if (seat === 'out') return askPermission(chatId, topicId, l, key, tool, input, where_, signal)
+        if (tool === 'mcp__team__start_agent' && seat !== 'in' && agentCrosses(key, input) && !l.allowAll && !(turnMode(key) === 'all' && topics.get(key).deviceId && !isCloud(topics.get(key).deviceId))) {
           return askPermission(chatId, topicId, l, key, tool, input, where_, signal)
         }
         return { behavior: 'allow', updatedInput: input }
@@ -5344,6 +5491,18 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
     l.updateNoted = false
     inheritWorkspace(key)
     const t = topics.get(key)
+    // An agent on a computer the user took for themselves waits for the pause to end, with what came for it
+    const pausedTill = t.head ? pausedUntil(t.deviceId) : undefined
+    if (pausedTill !== undefined) {
+      endPrep(l)
+      for (const i of l.queue) i.waitMark ||= !!waitingOn(i)
+      mark(chatId, l.queue.flatMap(i => waitingOn(i) ?? []), '👀')
+      if (!pauseNoted.has(key)) {
+        pauseNoted.add(key)
+        await sendRich(chatId, topicId, tr(`⏸ **${mdText(deviceName(t.deviceId!))}** is paused ${pauseEnd(pausedTill)}: I'll go on by myself after.`, `⏸ **${mdText(deviceName(t.deviceId!))}** на паузе ${pauseEnd(pausedTill)}: продолжу сам после неё.`)).catch(() => {})
+      }
+      return
+    }
     if (!t.noProject && (!t.deviceId || !t.projectId)) {
       // One picker per topic: the topic-created handler has usually sent it already
       endPrep(l)
@@ -7066,7 +7225,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
       ...(otherOnline.length ? { [COMPUTER_SERVER]: createComputerServer(otherOnline.map(d => d.name), p => suggestComputer(key, p), p => copyFiles(key, topics.get(key), p, abort.signal), otherOnline.filter(d => !isCloud(d.id)).map(d => d.name), dev && project ? p => syncBranch(key, p) : undefined,
         // Read as it is asked: who is online and how busy changes within a turn
         dev && project ? async () => computersReport(gateway.device(dev.id) ?? dev, otherComputers(gateway.devices(), dev.id).filter(d => !d.locked), heavy.top(heavyKey(dev.id, project))) : undefined) } : {}),
-      ...(!t.head && !plainGroup && { [TEAM_SERVER]: createTeamServer(teamOf(key), models.list().map(m => m.family), [profiles.nameOf(t.profile), ...profiles.list().filter(n => n !== profiles.nameOf(t.profile))]) }),
+      ...(!t.head && !plainGroup && { [TEAM_SERVER]: createTeamServer(teamOf(key), models.list().map(m => m.family), [profiles.nameOf(t.profile), ...profiles.list().filter(n => n !== profiles.nameOf(t.profile))], teamDevicesOf(key).map(deviceName)) }),
       [SCHEDULE_SERVER]: createScheduleServer(p => scheduleMenu.propose(key, p)),
       // Telegram takes widgets in private chats only, for now
       ...(chatId > 0 && { [WIDGET_SERVER]: createWidgetServer({ guide: () => loadWidgetGuide(join(cfg.dataDir, 'widget-guide.txt')), send: p => sendWidget(key, p) }) }),
@@ -8144,6 +8303,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
     lookAtWorktrees: lookForMergedWorktrees,
     checkDisk,
     syncBranch,
+    teamOf,
     schedules,
     scheduleTick: () => scheduleMenu.tick(),
     checkExpiry,

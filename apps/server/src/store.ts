@@ -96,6 +96,8 @@ export type Topic = {
   waitingAgents?: (StartAgent & { after: string })[]
   // How many agents this head may have at once, chosen in /team; unset means the default
   agentsMax?: number
+  // The computers this head's agents go to, first preferred, chosen in /team (docs/agent-placement.md); unset: the head's own
+  teamDevices?: string[]
   head?: string
   workerName?: string
   // What the head says this agent works on, a few words for the team's board

@@ -12,7 +12,7 @@ export const TEAM_READ = new Set([`mcp__${TEAM_SERVER}__team_status`])
 
 
 type Effort = (typeof EFFORTS)[number]
-export type StartAgent = { name: string, task: string, doing?: string, device?: string, project?: string, new_project?: string, branch?: string, after?: string, model: string, effort: Effort, profile?: string }
+export type StartAgent = { name: string, task: string, doing?: string, device?: string, app?: string, project?: string, new_project?: string, branch?: string, after?: string, model: string, effort: Effort, profile?: string }
 export type TeamHandlers = {
   start(p: StartAgent): Promise<string>
   message(p: { agent: string, text: string, now?: boolean, doing?: string }): Promise<string>
@@ -26,8 +26,9 @@ const agent = z.string().min(1).max(40).describe('Agent name, as given to start_
 const reply = (text: string) => ({ content: [{ type: 'text' as const, text }] })
 
 // families: the model families the account offers now (opus, sonnet, haiku, fable…): an agent gets the newest of its.
-// profiles: the user's Claude accounts, the head's own first; with more than one, an agent can run on another
-export function createTeamServer(h: TeamHandlers, families: string[], profiles: string[] = []) {
+// profiles: the user's Claude accounts, the head's own first; with more than one, an agent can run on another.
+// team: the computers the user chose for this head's agents, in their order; empty when none were chosen
+export function createTeamServer(h: TeamHandlers, families: string[], profiles: string[] = [], team: string[] = []) {
   const modelNames = (families.length ? families : ['sonnet']) as [string, ...string[]]
   const fallback = modelNames.includes('sonnet') ? 'sonnet' : modelNames[0]
   return createSdkMcpServer({
@@ -42,8 +43,13 @@ export function createTeamServer(h: TeamHandlers, families: string[], profiles: 
           name: z.string().min(1).max(32).describe('Short name shown on its topic, e.g. "Layout"'),
           task: z.string().min(1).max(8000),
           doing: z.string().max(60).optional().describe("What it works on, a few words in the user's language, e.g. \"Shop menu\": shown on your team's pinned board. Always give it"),
-          device: z.string().optional().describe("Computer id or name; default: this topic's computer, or the only one online"),
-          project: z.string().optional().describe("Existing project id or name on that computer; default: this topic's project"),
+          device: team.length
+            ? z.string().optional().describe(`Leave it out: the bot places the agent on the team's computers, which the user chose and ordered (${team.join(', ')}), by how busy each is and by app. Name one only when the task must run there; one outside these needs the user's yes, by a button`)
+            : z.string().optional().describe("Computer id or name; default: this topic's computer, or the only one online"),
+          ...(team.length > 0 && {
+            app: z.string().max(60).optional().describe('The desktop app the task needs, by its name as list_apps gives it (e.g. Roblox Studio, Blender): the agent goes to a team computer that has it, however busy'),
+          }),
+          project: z.string().optional().describe(team.length ? "Existing project id or name on that computer; default: this topic's project, brought to another computer through git (its current branch, pushed first; what isn't committed stays here)" : "Existing project id or name on that computer; default: this topic's project"),
           new_project: z.string().max(64).optional().describe('Create a new project folder with this name instead (Latin letters, digits, dashes)'),
           branch: z.string().max(40).optional().describe('Give the agent a git branch of its own in the project (a git repository): the bot makes a worktree in the folder next to it that holds them, <project>-wt/<branch> on branch agent/<branch> from the current HEAD. Use it whenever several agents work on one repository'),
           after: z.string().max(40).optional().describe('Name of one of your agents: this one then starts only when that one has finished, with its report added to the task. If that one fails, this one does not start and you hear of it. With branch set, its branch starts from that agent\'s branch, so it has its commits.'),

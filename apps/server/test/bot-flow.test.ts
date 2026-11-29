@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import { GROUP_AVATAR_FILE } from '../src/telegram/avatar.ts'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { OpEvent, OpTool, Project } from '@tgcv/protocol'
 import { createExecutor } from '../../agent/src/executor.ts'
 import { createWorkspace } from '../../agent/src/workspace.ts'
@@ -1562,7 +1562,7 @@ test('/help carries both commands, in a group too', async () => {
 // Every command and every button there is, read from the code: one added later without a sample fails here
 const TELEGRAM_SOURCES = ['bot', 'overview', 'lock-menu', 'quiet', 'voice-tasks', 'decisions-menu', 'schedule-menu', 'users-menu', 'workspace-menu', 'zones', 'speech']
 const BUTTON_SAMPLES = [
-  'stg:1', 'scr:yes:1', 'scs:stop', 'scs:now', 'rst:go', 'rst:d:x', 'pairnew', 'lang:en', 'mdl:0', 'm:all', 'tma:10', 'bb:x', 'bra:yes:1', 'brx', 'brr', 'pf:x', 'pfc:x', 'pfr:x:1', 'pfd', 'dvp:x', 'dvps:x:y', 'cl:all', 'del:yes', 'dlt:yes:aaaaaaaa', 'ttl:keep', 'ttl:pin', 'ttl:unpin', 'clno', 'clok:all',
+  'stg:1', 'scr:yes:1', 'scs:stop', 'scs:now', 'rst:go', 'rst:d:x', 'pairnew', 'lang:en', 'mdl:0', 'm:all', 'tma:10', 'tmd:pc', 'dvz:1:pc', 'tmu:pc', 'bb:x', 'bra:yes:1', 'brx', 'brr', 'pf:x', 'pfc:x', 'pfr:x:1', 'pfd', 'dvp:x', 'dvps:x:y', 'cl:all', 'del:yes', 'dlt:yes:aaaaaaaa', 'ttl:keep', 'ttl:pin', 'ttl:unpin', 'clno', 'clok:all',
   'show:aaaaaaaaaaaa', 'pd:x', 'pg:x:y', 'pp:x:1', 'pdl', 'np:x', 'dvs', 'dv:x', 'rn:x', 'rv:x', 'rvok:x', 'ghc:x', 'ghout', 'ghcode', 'lg:x', 'lgx', 'lgw:x', 'mcl:x', 'mcw:x', 'bpx:on:x', 'bpr:1:server',
   'upd:go:9.9.9', 'updw:cancel', 'mv:x', 'mvlater', 'b:x:y', 'nop', 'cs:go:x', 'spn:x:aaaaaaaa', 'spp:aaaaaaaa', 'ok:1', 'noop', 'sug:a:1', 'again:1', 'qa:1:0', 'sv:a:1', 'dfc', 'cp:go', 'wmk:-1:1', 'wm:-1',
   'ctxt:y:0123456789abcdef', 'apr:aaaaaaaa', 'csn:go', 'lmt:off', 'nsh:go:aaaaaaaa', 'pwr:off:aaaaaaaa', 'sko:go:aaaaaaaa', 'sko:no:aaaaaaaa', 'nsh:allow:aaaaaaaa', 'stk:stop', 'frl:later:aaaaaaaa', 'frl:now:aaaaaaaa', 'nss:new:aaaaaaaa', 'nss:keep:aaaaaaaa', 'wtc:del:aaaaaaaa', 'stm:x:y', 'stma:x:y:z', 'stmr:x:y', 'kaw:on:x', 'rul:y:aaaaaaaa', 'rul:n:aaaaaaaa', 'skl:a:aaaaaaaa', 'skr:n:aaaaaaaa', 'frs:now:aaaa', 'frs:no:aaaa', 'lck:go', 'lck:no', 'dec:rm:aa:0', 'ngt:off', 'qt:on', 'vt:go:aaaaaaaa', 'now:r', 'sch:p:a', 'sch:d:a', 'sch:tz', 'scy:a', 'scn:a', 'sp:get', 'usr:add', 'usr:cancel', 'usr:yes:1', 'usr:no:1', 'usr:rm:1', 'usr:drop:1', 'usr:keep:1', 'ws:home', 'zo:x', 'zf:aaaaaaaa:ok',
@@ -1965,4 +1965,115 @@ test('the server\'s disk nearly full: the owner hears once a day, and the cloud 
   } finally {
     serverDisk = { free: 150 * GB, total: 222 * GB }
   }
+})
+
+test('a head with team computers places agents by load: the project goes to the Mac through git, an app only outside the list needs the user', async () => {
+  const { execFileSync } = await import('node:child_process')
+  const pc = computer('pc', 'PC', ['game'])
+  const mac = computer('mac', 'Mac', [])
+  const h = start([pc, mac])
+  const remote = join(mkdtempSync(join(tmpdir(), 'tgcv-remote-')), 'game.git')
+  execFileSync('git', ['init', '-q', '--bare', remote])
+  // The project has a real-looking address; an ssh of this process alone serves it from the bare repository beside
+  const ssh = join(dirname(remote), 'ssh.cjs')
+  writeFileSync(ssh, `const { spawnSync } = require('node:child_process')
+const m = process.argv.at(-1).match(/^git[- ](upload-pack|receive-pack) '?[^']+'?$/)
+process.exit(m ? spawnSync('git', [m[1], ${JSON.stringify(remote)}], { stdio: 'inherit' }).status ?? 1 : 1)
+`)
+  const env = { GIT_SSH_COMMAND: `node "${ssh.replace(/\\/g, '/')}"` }
+  Object.assign(process.env, env)
+  after(() => { for (const k of Object.keys(env)) delete process.env[k] })
+  const here = join(pc.zone, 'game')
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  mkdirSync(join(here, 'src'))
+  writeFileSync(join(here, 'src', 'a.lua'), 'a')
+  git(here, 'init', '-q', '-b', 'main')
+  git(here, 'add', '-A')
+  git(here, 'commit', '-q', '-m', 'init')
+  git(here, 'remote', 'add', 'origin', 'git@git.example:game.git')
+  pc.projects = pc.workspace.list(true) as Project[]
+  const KEY = `${OWNER}:5`
+  h.topics.bind(KEY, 'pc', pc.projects.find(p => p.name === 'game')!.id)
+  h.topics.set(KEY, { teamDevices: ['pc', 'mac'] })
+  const load = (d: object, busy: number, idleSec = 3600) => Object.assign(d, { load: { busy, idleSec, at: Date.now() } })
+  const agentOn = (name: string) => [...h.topics.entries()].find(([, t]) => t.workerName === name)?.[1].deviceId
+  const named = (re: RegExp) => h.said().some(c => re.test(JSON.stringify(c.payload)))
+
+  load(pc, 92)
+  load(mac, 5)
+  const first = await h.teamOf(KEY).start({ name: 'Rooms', task: 'rooms', model: 'sonnet', effort: 'medium', branch: 'rooms' })
+  assert.match(first, /^Started «Rooms» on Mac \(placed by load: Mac 5% busy; PC 92% busy, over 85%\), project rooms .*its own branch agent\/rooms/)
+  assert.equal(agentOn('Rooms'), 'mac')
+  assert.equal(readFileSync(join(mac.zone, 'game', 'src', 'a.lua'), 'utf8'), 'a', 'the project came through git')
+
+  // The user at the PC keeps half of it, its place first in the order all the same
+  load(pc, 40, 10)
+  assert.match(await h.teamOf(KEY).start({ name: 'UI', task: 'ui', model: 'sonnet', effort: 'medium' }), /^Started «UI» on PC \(placed by load: PC 40% busy with the user at it\), project game /)
+  load(pc, 60, 10)
+  assert.match(await h.teamOf(KEY).start({ name: 'Brain', task: 'brain', model: 'sonnet', effort: 'medium' }), /^Started «Brain» on Mac \(placed by load: Mac 20% busy; PC 60% busy with the user at it, over 50%\)/)
+  assert.equal(agentOn('Brain'), 'mac', 'the agent placed on the Mac before counts there until it reports')
+
+  // An app only on a computer outside the list: the head is told to name it, and naming it asks the user
+  h.topics.set(KEY, { teamDevices: ['mac'], mode: 'all' })
+  Object.assign(pc, { apps: [{ id: 'blender', name: 'Blender' }] })
+  assert.match(await h.teamOf(KEY).start({ name: 'Model', task: 'm', model: 'sonnet', effort: 'medium', app: 'Blender' }), /^Blender is on PC, which is not one of the team's computers\. Start it with device "PC": the user confirms with a button/)
+  h.reset()
+  void h.permissionFor(KEY, 'mcp__team__start_agent', { name: 'Model', task: 'm', device: 'PC' }, undefined, 'team')
+  await new Promise(r => setTimeout(r, 20))
+  assert.ok(named(/"ok:/), 'outside the list asks, even with everything allowed')
+  // Inside it nothing asks
+  assert.equal((await h.permissionFor(KEY, 'mcp__team__start_agent', { name: 'Model2', task: 'm', device: 'Mac' }, undefined, 'team'))!.behavior, 'allow')
+})
+
+test('/team ticks the team computers and orders them; a tick goes last, ⬆️ moves one up, untick leaves the order', async () => {
+  const pc = computer('pc', 'PC', ['game'])
+  const mac = computer('mac', 'Mac', [])
+  const h = start([pc, mac])
+  const KEY = `${OWNER}:5`
+  h.topics.bind(KEY, 'pc', 'game')
+  const rows = () => {
+    const c = h.calls.findLast(x => JSON.stringify(x.payload).includes('tmd:'))!
+    return (c.payload.reply_markup as { inline_keyboard: { text: string, callback_data: string }[][] }).inline_keyboard.slice(1).map(r => r.map(b => b.callback_data).join(' '))
+  }
+  await h.text(OWNER, OWNER, '/team', 5)
+  assert.deepEqual(rows(), ['tmd:pc', 'tmd:mac'])
+  await h.tap(OWNER, OWNER, 'tmd:pc', 5)
+  await h.tap(OWNER, OWNER, 'tmd:mac', 5)
+  assert.deepEqual(h.topics.get(KEY).teamDevices, ['pc', 'mac'])
+  assert.deepEqual(rows(), ['tmd:pc', 'tmd:mac tmu:mac'])
+  await h.tap(OWNER, OWNER, 'tmu:mac', 5)
+  assert.deepEqual(h.topics.get(KEY).teamDevices, ['mac', 'pc'])
+  await h.tap(OWNER, OWNER, 'tmd:mac', 5)
+  await h.tap(OWNER, OWNER, 'tmd:nope', 5)
+  assert.deepEqual(h.topics.get(KEY).teamDevices, ['pc'])
+  await h.tap(OWNER, OWNER, 'tmd:pc', 5)
+  assert.equal(h.topics.get(KEY).teamDevices, undefined)
+})
+
+test('a paused computer: no agent starts there, one at work is stopped at its next step, and all goes on when the pause ends', async () => {
+  const pc = computer('pc', 'PC', ['game'])
+  const mac = computer('mac', 'Mac', ['game'])
+  const h = start([pc, mac])
+  const HEAD = `${OWNER}:5`
+  h.topics.bind(HEAD, 'mac', 'game')
+  h.topics.set(HEAD, { teamDevices: ['pc', 'mac'] })
+  const AGENT = `${OWNER}:9`
+  h.topics.bind(AGENT, 'pc', 'game')
+  h.topics.set(AGENT, { head: HEAD, workerName: 'Rooms', mode: 'all' })
+  h.topics.set(HEAD, { workers: [AGENT] })
+  const allowed = async () => (await h.permissionFor(AGENT, 'mcp__device__run_command', { command: 'lune run tests' }))!
+
+  await h.tap(OWNER, OWNER, 'dvz:3:pc', 5)
+  assert.ok(h.registry.pausedUntil('pc')! > Date.now() + 2.9 * 3600_000)
+  const denied = await allowed()
+  assert.equal(denied.behavior, 'deny')
+  assert.match((denied as { message: string }).message, /^PC is paused by the user for their own use, until \d\d:\d\d: stop here\. End your turn now with a short report/)
+  // The head can't send one there, and its own placement passes it by
+  assert.match(await h.teamOf(HEAD).start({ name: 'UI', task: 'ui', device: 'PC', model: 'sonnet', effort: 'medium' }), /^PC is paused by the user for their own use, until \d\d:\d\d: no agent starts there\. Leave device out/)
+  assert.match(await h.teamOf(HEAD).start({ name: 'UI', task: 'ui', model: 'sonnet', effort: 'medium' }), /^Started «UI» on Mac \(placed by load: Mac 0% busy; PC paused by the user\)/)
+  assert.match(await h.teamOf(HEAD).message({ agent: 'Rooms', text: 'also the doors' }), /^Delivered; PC is paused by the user for their own use, until \d\d:\d\d: «Rooms» gets it when the pause ends\.$/)
+
+  await h.tap(OWNER, OWNER, 'dvz:off:pc', 5)
+  assert.equal(h.registry.pausedUntil('pc'), undefined)
+  assert.equal((await allowed()).behavior, 'allow')
 })

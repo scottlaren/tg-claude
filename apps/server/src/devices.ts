@@ -23,7 +23,8 @@ export function createDeviceRegistry(file: string, legacyKeys = new Map<string, 
   // a new computer: those topics wait for a new choice instead of running on a stranger
   // names: what the user called a computer. Its agent says its own name at every connection, and this one wins.
   // profiles: the Claude profile a computer's topics run on, when the user gave it one
-  let data: { devices: Record<string, DeviceRecord>, retired?: string[], names?: Record<string, string>, profiles?: Record<string, string> }
+  // pauses: computers the user took for themselves, to when (0: until they end it): no agent works there meanwhile
+  let data: { devices: Record<string, DeviceRecord>, retired?: string[], names?: Record<string, string>, profiles?: Record<string, string>, pauses?: Record<string, number> }
   try {
     data = JSON.parse(readFileSync(file, 'utf8'))
   } catch {
@@ -89,6 +90,14 @@ export function createDeviceRegistry(file: string, legacyKeys = new Map<string, 
       return true
     },
     profileOf: (id: string): string | undefined => data.profiles?.[id],
+    // until: a time, 0 for "until I end it", undefined to end it now
+    pause(id: string, until?: number) {
+      const { [id]: _, ...rest } = data.pauses ?? {}
+      data.pauses = until === undefined ? rest : { ...rest, [id]: until }
+      save()
+    },
+    pausedUntil: (id: string): number | undefined => data.pauses?.[id],
+    paused: (): [string, number][] => Object.entries(data.pauses ?? {}),
 
     list(): DeviceRecord[] {
       const legacy = [...legacyKeys.keys()].filter(id => !data.devices[id]).map(id => ({ id, name: id, legacy: true }))
