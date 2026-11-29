@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.19.4
+
+- **You can see which skill is at work.** Reading a skill shows as its own step with the skill's name, a SKILL.md on the computer too, and the folded steps under an answer list the skills it used.
+
+### Русский
+
+- **Видно, какой скилл в работе.** Чтение скилла показывается отдельным шагом с его именем, и SKILL.md на компьютере тоже, а в свёрнутых шагах под ответом перечислены скиллы, которыми он пользовался.
+
 ## 0.19.3
 
 - **A bigger team by a button.** `/team` now has buttons for how many agents the topic's head may have at once: 5, 10, 15 or 20. When the head runs into the limit, it tells you where to raise it.
