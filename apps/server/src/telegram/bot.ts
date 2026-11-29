@@ -1843,7 +1843,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
   const seats = (): Seat[] => knownComputers().map(c => {
     const d = gateway.device(c.id)
     const since = d?.load?.at ?? Date.now() - LOAD_FRESH_MS
-    return { id: c.id, name: c.name, online: !!d, locked: d?.locked, paused: isPaused(c.id), apps: d?.apps, load: d?.load, fresh: (placements.get(c.id) ?? []).filter(t => t > since).length }
+    return { id: c.id, name: c.name, online: !!d, locked: d?.locked, paused: isPaused(c.id), apps: d && [...d.apps, ...(d.mcp ?? []).map(s => ({ id: s.name, name: s.name.replace(/_/g, ' ') }))], load: d?.load, fresh: (placements.get(c.id) ?? []).filter(t => t > since).length }
   })
   // --- a computer the user took for themselves (a game, a recording): no agent starts or works there until it ends ---
   const pausedUntil = (id?: string) => {

@@ -60,4 +60,7 @@ test('a task for an app goes where the app is, even busy or lower in the order; 
   assert.equal(to(placeAgent(['mac', 'pc'], seats, { app: 'roblox-studio', now: NOW })), 'pc')
   assert.equal(to(placeAgent(['mac'], seats, { app: 'Roblox Studio', now: NOW })), 'outside:pc')
   assert.deepEqual(placeAgent(['mac', 'pc'], seats, { app: 'Blender', now: NOW }), { none: 'No team computer online has Blender.' })
+  // Studio driven only through its MCP server is listed by the server's name
+  const byServer = [seat('mac', 0), seat('pc', 0, { apps: [{ id: 'Roblox_Studio', name: 'Roblox Studio' }] })]
+  assert.equal(to(placeAgent(['mac', 'pc'], byServer, { app: 'Roblox Studio', now: NOW })), 'pc')
 })
