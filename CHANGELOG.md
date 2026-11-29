@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.5
+
+- **A busy computer is passed by even when the head names it.** If the head asks for a team computer that is over its limit while another team computer has room, the agent goes to the one with room. The line about its start says so, for example "the head asked for PC, but it is 100% busy, you are at it". A task for an app still goes only to a computer that has it.
+
+### Русский
+
+- **Занятый компьютер пропускается, даже если хед назвал его сам.** Если хед просит компьютер команды, который выше своего предела, а на другом есть место, агент идёт туда, где место есть. В строке о запуске так и написано, например «хед просил PC, но он занят на 100%, ты за ним». Задача для программы по-прежнему идёт только туда, где программа есть.
+
 ## 0.20.4
 
 - **Agents really go to the Mac.** A head that named its own project was sent back to its own computer: the project was looked for on the Mac as it was, not found, and the head named the PC instead. Its own project now travels through git as if left out. The line about a started agent says "the head chose it" when the head picked the computer itself.
