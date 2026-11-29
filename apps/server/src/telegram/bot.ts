@@ -61,7 +61,7 @@ import { answeredCount, createSurveyStore, newSurvey, surveyMarkdown, surveyResu
 import { appEmoji, animatePayload, claudeEmoji, hashtag, plainEmoji, thinkingStatus, toolStatus, writingStatus } from './emoji.ts'
 import { topicTitle } from '../claude/title.ts'
 import { createTeamServer, isTeamTool, TEAM_READ, TEAM_SERVER, type TeamHandlers } from '../claude/team-tools.ts'
-import { placeAgent, passedBy, LOAD_FRESH_MS, BUSY_MAX, PRESENT_MAX, type Seat, type Passed } from '../placement.ts'
+import { placeAgent, passedBy, busyOf, capOf, userAt, LOAD_FRESH_MS, BUSY_MAX, PRESENT_MAX, type Seat, type Passed } from '../placement.ts'
 import { createModelCatalog, type ModelCatalog } from '../models.ts'
 import { createNetWatch } from '../claude/netwatch.ts'
 import { createDrafter, type Drafter } from './drafter.ts'
@@ -2100,13 +2100,25 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         // The bot places it among the team's computers; one that follows another agent stays where that one's branch is
         const follows = !want && chained?.device ? gateway.device(chained.device) : undefined
         const order = teamDevicesOf(headKey)
-        const placed = !want && !follows && order.length ? placeAgent(order, seats(), { app: a.app }) : undefined
+        let placed = !want && !follows && order.length ? placeAgent(order, seats(), { app: a.app }) : undefined
         if (placed && 'none' in placed) return `${placed.none} Name a computer (device) to start it elsewhere; one outside the team's computers needs the user's yes.`
         if (placed && 'outside' in placed) return `${placed.why}. Start it with device "${placed.outside.name}": the user confirms with a button, as it is not one of the team's computers.`
         let dev = want ? online.find(d => d.id.toLowerCase() === want || d.name.toLowerCase() === want)
           : follows || (placed && 'to' in placed && gateway.device(placed.to.id)) || (head.deviceId && gateway.device(head.deviceId)) || (online.length === 1 ? online[0] : undefined)
         if (!dev) return `${want ? `Computer «${a.device}» is not online.` : 'Name the computer (device).'} Online: ${online.map(d => `${d.name} (id ${d.id})`).join(', ') || 'none'}.`
         if (isPaused(dev.id)) return `${pauseFor(dev.id)}: no agent starts there. ${order.length ? 'Leave device out to place it on the team\'s other computers, or' : 'Pick'} another computer.`
+        // A team computer the head names is a wish, not an order: over its limit, with room on another team computer
+        // (one with the app, when the task needs one), the agent goes there and the head hears why
+        let overruled: { name: string, busy: number, userAt: boolean, cap: number } | undefined
+        const asked = want && !follows && order.includes(dev.id) ? seats().find(s => s.id === dev!.id) : undefined
+        if (asked && busyOf(asked) >= capOf(asked)) {
+          const other = placeAgent(order, seats(), { app: a.app })
+          if ('to' in other && other.to.id !== asked.id && busyOf(other.to) < capOf(other.to) && gateway.device(other.to.id)) {
+            overruled = { name: asked.name, busy: busyOf(asked), userAt: userAt(asked), cap: capOf(asked) }
+            placed = { to: other.to, why: `you named ${asked.name}, but it is over its limit (${overruled.busy}% busy${overruled.userAt ? ' with the user at it' : ''}, limit ${overruled.cap}%); ${other.why}` }
+            dev = gateway.device(other.to.id)!
+          }
+        }
         let why = placed && 'to' in placed ? placed.why : ''
         let fellBack: string | undefined
         // On another computer the head's project goes there through git; one the bot chose falls back to the head's own
@@ -2123,7 +2135,9 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
           } else return there
         }
         // Said before placedOn: the agent just placed doesn't count against the computers it passed by
-        const shownWhy = placed && 'to' in placed ? placedNote(order, dev.id, a.app, /over its limit/.test(placed.why), fellBack)
+        const shownWhy = overruled && !fellBack
+          ? tr(`the head asked for ${mdText(overruled.name)}, but it is ${overruled.busy}% busy${overruled.userAt ? ', you are at it' : ''}`, `хед просил ${mdText(overruled.name)}, но он занят на ${overruled.busy}%${overruled.userAt ? ', ты за ним' : ''}`)
+          : placed && 'to' in placed ? placedNote(order, dev.id, a.app, /every team computer.*over its limit/.test(placed.why), fellBack)
           : want && order.length ? tr('the head chose it', 'выбрал хед') : ''
         let project: Project | undefined
         if (a.new_project) {
