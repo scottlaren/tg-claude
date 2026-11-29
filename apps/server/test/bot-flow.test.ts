@@ -2005,6 +2005,8 @@ process.exit(m ? spawnSync('git', [m[1], ${JSON.stringify(remote)}], { stdio: 'i
   assert.match(first, /^Started «Rooms» on Mac \(placed by load: Mac 5% busy; PC 92% busy, over 85%\), project rooms .*its own branch agent\/rooms/)
   assert.equal(agentOn('Rooms'), 'mac')
   assert.equal(readFileSync(join(mac.zone, 'game', 'src', 'a.lua'), 'utf8'), 'a', 'the project came through git')
+  // The user sees where it went and why, in their own words
+  assert.ok(named(/Agent started.*Rooms.*Mac.*<i>PC is 92% busy<\/i>/), 'the reason is shown')
 
   // The user at the PC keeps half of it, its place first in the order all the same
   load(pc, 40, 10)
@@ -2012,6 +2014,13 @@ process.exit(m ? spawnSync('git', [m[1], ${JSON.stringify(remote)}], { stdio: 'i
   load(pc, 60, 10)
   assert.match(await h.teamOf(KEY).start({ name: 'Brain', task: 'brain', model: 'sonnet', effort: 'medium' }), /^Started «Brain» on Mac \(placed by load: Mac 20% busy; PC 60% busy with the user at it, over 50%\)/)
   assert.equal(agentOn('Brain'), 'mac', 'the agent placed on the Mac before counts there until it reports')
+  assert.ok(named(/Agent started.*Brain.*<i>PC is 60% busy, you are at it<\/i>/))
+  assert.ok(named(/Agent started.*UI.*<i>first in the order<\/i>/))
+  // The board says where each agent is, its head's computer too, and how busy each team computer is
+  const board = h.boardOf(KEY)!
+  assert.match(board, /UI\*\*\]?\(?[^·]*· 💻 PC ·|UI.{0,80}· .{0,3} PC ·/)
+  assert.match(board, /Rooms.{0,80}· .{0,3} Mac ·/)
+  assert.match(board, /<footer>.*PC 60% 👤 · .{0,3} Mac 5%.*<\/footer>/)
 
   // An app only on a computer outside the list: the head is told to name it, and naming it asks the user
   h.topics.set(KEY, { teamDevices: ['mac'], mode: 'all' })

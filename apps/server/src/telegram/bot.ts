@@ -61,7 +61,7 @@ import { answeredCount, createSurveyStore, newSurvey, surveyMarkdown, surveyResu
 import { appEmoji, animatePayload, claudeEmoji, hashtag, plainEmoji, thinkingStatus, toolStatus, writingStatus } from './emoji.ts'
 import { topicTitle } from '../claude/title.ts'
 import { createTeamServer, isTeamTool, TEAM_READ, TEAM_SERVER, type TeamHandlers } from '../claude/team-tools.ts'
-import { placeAgent, LOAD_FRESH_MS, BUSY_MAX, PRESENT_MAX, type Seat } from '../placement.ts'
+import { placeAgent, passedBy, LOAD_FRESH_MS, BUSY_MAX, PRESENT_MAX, type Seat, type Passed } from '../placement.ts'
 import { createModelCatalog, type ModelCatalog } from '../models.ts'
 import { createNetWatch } from '../claude/netwatch.ts'
 import { createDrafter, type Drafter } from './drafter.ts'
@@ -1872,6 +1872,23 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
     }
   }, 30_000).unref()
 
+  // Why the bot chose this computer, for the user: what was wrong with each one ahead of it in the order
+  const passedText = (p: Passed) => {
+    const name = mdText(p.name)
+    if (p.why === 'offline') return tr(`${name} is offline`, `${name} не в сети`)
+    if (p.why === 'locked') return tr(`${name} is locked`, `${name} заблокирован`)
+    if (p.why === 'paused') return tr(`${name} is paused`, `${name} на паузе`)
+    if (p.why === 'no-app') return tr(`${name} hasn't the app`, `на ${name} нет программы`)
+    return tr(`${name} is ${p.busy}% busy${p.userAt ? ', you are at it' : ''}`, `${name} занят на ${p.busy}%${p.userAt ? ', ты за ним' : ''}`)
+  }
+  function placedNote(order: string[], to: string, app: string | undefined, allFull: boolean, fellBack?: string) {
+    if (fellBack) return tr(`the project couldn't go to ${mdText(fellBack)}`, `проект не доехал до ${mdText(fellBack)}`)
+    if (allFull) return tr('all team computers are busy, this one the least', 'все компьютеры команды заняты, этот меньше всех')
+    const passed = passedBy(order, seats(), to, { app })
+    if (passed.length) return passed.map(passedText).join(', ')
+    return app ? tr(`has ${mdText(app)}`, `здесь есть ${mdText(app)}`) : tr('first in the order', 'первый в очереди')
+  }
+
   // Computers since unpaired drop out of the list by themselves
   const teamDevicesOf = (headKey: string) => (topics.get(headKey).teamDevices ?? []).filter(id => knownComputers().some(c => c.id === id))
   // Where the agent of a head would land: in the list or outside it, or nowhere chosen
@@ -2082,15 +2099,19 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         if (!dev) return `${want ? `Computer «${a.device}» is not online.` : 'Name the computer (device).'} Online: ${online.map(d => `${d.name} (id ${d.id})`).join(', ') || 'none'}.`
         if (isPaused(dev.id)) return `${pauseFor(dev.id)}: no agent starts there. ${order.length ? 'Leave device out to place it on the team\'s other computers, or' : 'Pick'} another computer.`
         let why = placed && 'to' in placed ? placed.why : ''
+        let fellBack: string | undefined
         // On another computer the head's project goes there through git; one the bot chose falls back to the head's own
         if (!a.project && !a.new_project && head.deviceId && head.projectId && dev.id !== head.deviceId) {
           const there = await projectThere(headKey, dev)
           if (typeof there !== 'string') a = { ...a, project: there.id }
           else if (placed && gateway.device(head.deviceId)) {
             why = `${why}; but the project could not go to ${dev.name} (${there}), so it runs on ${deviceName(head.deviceId)}`
+            fellBack = dev.name
             dev = gateway.device(head.deviceId)!
           } else return there
         }
+        // Said before placedOn: the agent just placed doesn't count against the computers it passed by
+        const shownWhy = placed && 'to' in placed ? placedNote(order, dev.id, a.app, /over its limit/.test(placed.why), fellBack) : ''
         if (placed) placedOn(dev.id)
         let project: Project | undefined
         if (a.new_project) {
@@ -2122,7 +2143,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         topics.set(headKey, { workers: [...team, key] })
         log.info('agent started', { head: headKey, worker: key, name: a.name, device: dev.id, project: project.id, branch: worktree?.branch, model: a.model, effort: a.effort, profile: profiles.nameOf(t.profile) })
         const shown = await sayFolded(key, `<b>${topicA(headKey, tr('🧭 Task from the head', '🧭 Задача от хеда'))}</b> · ${esc(placeOf(t))} · 🧠 ${esc(mindOf(t))}`, a.task)
-        await sendRich(chatId, headTopic, `${tr('🤖 Agent started', '🤖 Запущен агент')} **${topicMd(key, a.name)}** · ${placeOf(t)} · 🧠 ${mindOf(t)}`).catch(() => {})
+        await sendRich(chatId, headTopic, `${tr('🤖 Agent started', '🤖 Запущен агент')} **${topicMd(key, a.name)}** · ${placeOf(t)} · 🧠 ${mindOf(t)}${shownWhy ? `  \n<i>${shownWhy}</i>` : ''}`).catch(() => {})
         enqueue(chatId, topic.message_thread_id, `${HEAD_TASK}\n${a.task}`, { reply: false, shownId: shown?.message_id })
         return `Started «${a.name}» on ${dev.name}${why ? ` (placed by load: ${why})` : ''}, project ${project.name} (${project.path})${worktree ? `, its own branch ${worktree.branch}: merge it into yours after its report` : ''}, ${a.model}/${a.effort}.${topicUrl(key) ? ` Its topic: ${topicUrl(key)}` : ''} It works in parallel; its report arrives here as a message when its turn ends. End your turn unless you have other work.`
       },
@@ -6444,7 +6465,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
       : word.join(' ')
     const what = [t.workerDoing && trunc(t.workerDoing, 60), state === 'working' && l?.checklist?.length && stepOf(l.checklist)].filter(Boolean).join(' → ')
     // On another computer than its head: said, so that it is plain whose processors the work takes
-    const away = t.deviceId && t.head && t.deviceId !== topics.get(t.head).deviceId ? ` · ${iconOf({ id: t.deviceId, os: gateway.device(t.deviceId)?.os })} ${mdText(deviceName(t.deviceId))}` : ''
+    const away = t.deviceId && t.head && (t.deviceId !== topics.get(t.head).deviceId || teamDevicesOf(t.head).length) ? ` · ${iconOf({ id: t.deviceId, os: gateway.device(t.deviceId)?.os })} ${mdText(deviceName(t.deviceId))}` : ''
     return `> ${icon} **${topicMd(k, t.workerName ?? '?')}**${away} · ${when} · ${mdText(modelLabel(modelOf(t)))}${what ? `  \n> ${mdText(what)}` : ''}`
   }
   function boardMarkdown(headKey: string) {
@@ -6462,9 +6483,9 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
       waiting.length && count(waiting.length, ['not started', 'not started'], ['ждёт старта', 'ждут старта', 'ждут старта']),
     ].filter(Boolean)
     // How busy the computers of this team are, the head's first
-    const at = [...new Set([headKey, ...team].map(k => topics.get(k).deviceId).filter((id): id is string => !!id))]
-    const loads = at.map(id => gateway.device(id)).filter((d): d is NonNullable<typeof d> => !!d && !!freshLoad(d))
-      .map(d => `${iconOf(d)} ${mdText(d.name)} ${freshLoad(d)!.busy}%`)
+    const at = [...new Set([...teamDevicesOf(headKey), ...[headKey, ...team].map(k => topics.get(k).deviceId).filter((id): id is string => !!id)])]
+    const loads = at.map(id => gateway.device(id)).filter((d): d is NonNullable<typeof d> => !!d && (!!freshLoad(d) || isPaused(d.id)))
+      .map(d => `${iconOf(d)} ${mdText(d.name)} ${isPaused(d.id) ? tr('paused', 'на паузе') : `${freshLoad(d)!.busy}%${freshLoad(d)!.idleSec !== undefined && freshLoad(d)!.idleSec! < 120 ? ' 👤' : ''}`}`)
     return [tr('### 🧭 Team', '### 🧭 Команда'), ...team.map(boardEntry), ...queued, `<footer>${[...sums, ...loads, tr('updates by itself', 'обновляется само')].join(' · ')}</footer>`].join('\n\n')
   }
   // What a failed edit of the board means. Only a board that is gone is sent anew. While Telegram is down or slow every
@@ -8304,6 +8325,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
     checkDisk,
     syncBranch,
     teamOf,
+    boardOf: boardMarkdown,
     schedules,
     scheduleTick: () => scheduleMenu.tick(),
     checkExpiry,

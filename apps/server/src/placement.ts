@@ -41,6 +41,18 @@ const hasApp = (s: Seat, app: string) => {
 }
 const describe = (s: Seat, now: number) => `${s.name} ${busyOf(s, now)}% busy${userAt(s, now) ? ' with the user at it' : ''}`
 
+// Why the computers ahead of the chosen one in the order were passed by: for the user's line about the start
+export type Passed = { name: string, why: 'offline' | 'locked' | 'paused' | 'busy' | 'no-app', busy?: number, userAt?: boolean }
+export function passedBy(order: string[], seats: Seat[], chosen: string, { app, now = Date.now() }: { app?: string, now?: number } = {}): Passed[] {
+  const byId = new Map(seats.map(s => [s.id, s]))
+  const ahead = order.slice(0, Math.max(0, order.indexOf(chosen))).map(id => byId.get(id)).filter((s): s is Seat => !!s)
+  return ahead.map((s): Passed => !s.online ? { name: s.name, why: 'offline' }
+    : s.locked ? { name: s.name, why: 'locked' }
+      : s.paused ? { name: s.name, why: 'paused' }
+        : app && !hasApp(s, app) ? { name: s.name, why: 'no-app' }
+          : { name: s.name, why: 'busy', busy: busyOf(s, now), userAt: userAt(s, now) })
+}
+
 // order: the team's computer ids, first preferred. seats: every computer known, online or not
 export function placeAgent(order: string[], seats: Seat[], { app, now = Date.now() }: { app?: string, now?: number } = {}): Placement {
   const byId = new Map(seats.map(s => [s.id, s]))

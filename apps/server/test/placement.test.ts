@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { placeAgent, type Seat, type Placement } from '../src/placement.ts'
+import { placeAgent, passedBy, type Seat, type Placement } from '../src/placement.ts'
 
 const NOW = 1_000_000_000
 const seat = (id: string, busy: number | undefined, more: Partial<Seat> = {}): Seat => ({
@@ -22,6 +22,16 @@ test('a computer the user paused takes no agent, even one for its app', () => {
   assert.ok('to' in p && p.to.id === 'mac' && /PC paused by the user/.test(p.why), JSON.stringify(p))
   const studio = [{ id: 'roblox-studio', name: 'Roblox Studio' }]
   assert.deepEqual(placeAgent(['mac'], [seat('mac', 0), seat('pc', 0, { paused: true, apps: studio })], { app: 'Roblox Studio', now: NOW }), { none: 'No team computer online has Roblox Studio.' })
+})
+
+test('the user hears why the computers ahead of the chosen one were passed by', () => {
+  const studio = [{ id: 'Roblox_Studio', name: 'Roblox Studio' }]
+  const seats = [seat('mac', 0, { online: false }), seat('pc', 92, { load: { busy: 92, idleSec: 10, at: NOW } }), seat('work', 0, { paused: true }), seat('cloud', 0), seat('w2', 0, { apps: studio })]
+  assert.deepEqual(passedBy(['mac', 'pc', 'work', 'cloud'], seats, 'cloud', { now: NOW }), [
+    { name: 'MAC', why: 'offline' }, { name: 'PC', why: 'busy', busy: 92, userAt: true }, { name: 'WORK', why: 'paused' },
+  ])
+  assert.deepEqual(passedBy(['cloud', 'w2'], seats, 'w2', { app: 'Roblox Studio', now: NOW }), [{ name: 'CLOUD', why: 'no-app' }])
+  assert.deepEqual(passedBy(['pc', 'mac'], seats, 'pc', { now: NOW }), [], 'the first one needs no reason')
 })
 
 test('offline and locked computers are skipped; with none left the head hears why', () => {
