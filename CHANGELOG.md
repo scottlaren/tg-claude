@@ -2,6 +2,16 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.0
+
+- **Agents spread over your computers.** In `/team` you tick the computers the head's agents may use and put them in order. A new agent goes to the first one with room: under 85% processor, or 50% while you are at it, so half stays yours. When all are busy it goes to the least busy one, and a task for Blender or Roblox Studio goes to where that app is. The project follows through git. A computer outside the list only gets an agent after you confirm with a button.
+- **Pause a computer.** "🎮 Pause" on a computer's card in `/devices` takes it for yourself for 1, 3 or 8 hours, or until you end it. No agent starts there. Agents at work stop after their current step, report to their head and go on by themselves when the pause ends. Your own topics on it answer as usual.
+
+### Русский
+
+- **Агенты расходятся по компьютерам.** В `/team` отмечаешь, какие компьютеры может занимать хед, и ставишь их по порядку. Новый агент идёт на первый, где есть место: процессор ниже 85%, а пока ты за компьютером ниже 50%, чтобы половина оставалась тебе. Заняты все — на наименее загруженный, а задача для Blender или Roblox Studio — туда, где эта программа есть. Проект едет следом через git. На компьютер вне списка агент попадёт только после твоего подтверждения кнопкой.
+- **Пауза компьютера.** Кнопка «🎮 Пауза» в карточке компьютера в `/devices` забирает его тебе на 1, 3 или 8 часов или пока не снимешь. Агенты туда не идут. Занятые останавливаются после текущего шага, отчитываются хеду и сами продолжают, когда пауза кончится. Твои собственные топики на нём отвечают как обычно.
+
 ## 0.19.4
 
 - **You can see which skill is at work.** Reading a skill shows as its own step with the skill's name, a SKILL.md on the computer too, and the folded steps under an answer list the skills it used.
