@@ -2,9 +2,9 @@
 // (docs/agent-placement.md). Load is what the computers report; an agent placed since a computer's last report counts
 // as load of its own, or several agents started in a row would all land on the first computer before it says it is busy
 
-export const BUSY_MAX = 85
-// The user at the computer keeps half of it for their own work
-export const PRESENT_MAX = 50
+export const BUSY_MAX = 90
+// The user at the computer keeps a third of it for their own work
+export const PRESENT_MAX = 65
 export const PRESENT_IDLE_SEC = 120
 export const START_COST = 15
 // A report older than this says nothing about now

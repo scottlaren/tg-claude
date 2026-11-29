@@ -10,11 +10,11 @@ const to = (p: Placement) => ('to' in p ? p.to.id : 'outside' in p ? `outside:${
 
 test('the first team computer with room takes the agent, in the user order, and the others never do', () => {
   assert.equal(to(placeAgent(['mac', 'pc'], [seat('pc', 10), seat('mac', 40)], { now: NOW })), 'mac')
-  assert.equal(to(placeAgent(['mac', 'pc'], [seat('pc', 10), seat('mac', 86)], { now: NOW })), 'pc')
+  assert.equal(to(placeAgent(['mac', 'pc'], [seat('pc', 10), seat('mac', 91)], { now: NOW })), 'pc')
   // A computer outside the list takes nothing, however idle
-  assert.equal(to(placeAgent(['mac', 'pc'], [seat('pc', 90), seat('mac', 95), seat('work', 0)], { now: NOW })), 'pc')
-  const p = placeAgent(['mac', 'pc'], [seat('pc', 10), seat('mac', 86)], { now: NOW })
-  assert.ok('to' in p && /PC 10% busy; MAC 86% busy, over 85%/.test(p.why), JSON.stringify(p))
+  assert.equal(to(placeAgent(['mac', 'pc'], [seat('pc', 92), seat('mac', 95), seat('work', 0)], { now: NOW })), 'pc')
+  const p = placeAgent(['mac', 'pc'], [seat('pc', 10), seat('mac', 91)], { now: NOW })
+  assert.ok('to' in p && /PC 10% busy; MAC 91% busy, over 90%/.test(p.why), JSON.stringify(p))
 })
 
 test('a computer the user paused takes no agent, even one for its app', () => {
@@ -41,12 +41,12 @@ test('offline and locked computers are skipped; with none left the head hears wh
   assert.deepEqual(none, { none: 'No team computer is online (MAC offline, PC offline).' })
 })
 
-test('the user at a computer keeps half of it: full at 50% then, its place in the order the same', () => {
+test('the user at a computer keeps a third of it: full at 65% then, its place in the order the same', () => {
   const here = (busy: number) => seat('pc', busy, { load: { busy, idleSec: 20, at: NOW - 30_000 } })
-  assert.equal(to(placeAgent(['pc', 'mac'], [here(45), seat('mac', 0)], { now: NOW })), 'pc')
-  assert.equal(to(placeAgent(['pc', 'mac'], [here(55), seat('mac', 0)], { now: NOW })), 'mac')
-  // Gone from it for a while: back to 85%
-  assert.equal(to(placeAgent(['pc', 'mac'], [seat('pc', 55, { load: { busy: 55, idleSec: 600, at: NOW } }), seat('mac', 0)], { now: NOW })), 'pc')
+  assert.equal(to(placeAgent(['pc', 'mac'], [here(60), seat('mac', 0)], { now: NOW })), 'pc')
+  assert.equal(to(placeAgent(['pc', 'mac'], [here(70), seat('mac', 0)], { now: NOW })), 'mac')
+  // Gone from it for a while: back to 90%
+  assert.equal(to(placeAgent(['pc', 'mac'], [seat('pc', 85, { load: { busy: 85, idleSec: 600, at: NOW } }), seat('mac', 0)], { now: NOW })), 'pc')
 })
 
 test('agents placed since a computer last reported count as its load, so a burst spreads out', () => {
@@ -57,7 +57,7 @@ test('agents placed since a computer last reported count as its load, so a burst
 })
 
 test('all full: the least loaded for its limit, at once', () => {
-  assert.equal(to(placeAgent(['mac', 'pc', 'cloud'], [seat('mac', 95), seat('pc', 88), seat('cloud', 99)], { now: NOW })), 'pc')
+  assert.equal(to(placeAgent(['mac', 'pc', 'cloud'], [seat('mac', 95), seat('pc', 92), seat('cloud', 99)], { now: NOW })), 'pc')
   const p = placeAgent(['mac', 'pc'], [seat('mac', 95), seat('pc', 95)], { now: NOW })
   assert.equal(to(p), 'mac', 'a tie goes by the order')
   assert.ok('to' in p && /every team computer is over its limit/.test(p.why))

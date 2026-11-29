@@ -2002,7 +2002,7 @@ process.exit(m ? spawnSync('git', [m[1], ${JSON.stringify(remote)}], { stdio: 'i
   load(pc, 92)
   load(mac, 5)
   const first = await h.teamOf(KEY).start({ name: 'Rooms', task: 'rooms', model: 'sonnet', effort: 'medium', branch: 'rooms' })
-  assert.match(first, /^Started «Rooms» on Mac \(placed by load: Mac 5% busy; PC 92% busy, over 85%\), project rooms .*its own branch agent\/rooms/)
+  assert.match(first, /^Started «Rooms» on Mac \(placed by load: Mac 5% busy; PC 92% busy, over 90%\), project rooms .*its own branch agent\/rooms/)
   assert.equal(agentOn('Rooms'), 'mac')
   assert.equal(readFileSync(join(mac.zone, 'game', 'src', 'a.lua'), 'utf8'), 'a', 'the project came through git')
   // The user sees where it went and why, in their own words
@@ -2011,16 +2011,16 @@ process.exit(m ? spawnSync('git', [m[1], ${JSON.stringify(remote)}], { stdio: 'i
   // The user at the PC keeps half of it, its place first in the order all the same
   load(pc, 40, 10)
   assert.match(await h.teamOf(KEY).start({ name: 'UI', task: 'ui', model: 'sonnet', effort: 'medium' }), /^Started «UI» on PC \(placed by load: PC 40% busy with the user at it\), project game /)
-  load(pc, 60, 10)
-  assert.match(await h.teamOf(KEY).start({ name: 'Brain', task: 'brain', model: 'sonnet', effort: 'medium' }), /^Started «Brain» on Mac \(placed by load: Mac 20% busy; PC 60% busy with the user at it, over 50%\)/)
+  load(pc, 70, 10)
+  assert.match(await h.teamOf(KEY).start({ name: 'Brain', task: 'brain', model: 'sonnet', effort: 'medium' }), /^Started «Brain» on Mac \(placed by load: Mac 20% busy; PC 70% busy with the user at it, over 65%\)/)
   assert.equal(agentOn('Brain'), 'mac', 'the agent placed on the Mac before counts there until it reports')
-  assert.ok(named(/Agent started.*Brain.*<i>PC is 60% busy, you are at it<\/i>/))
+  assert.ok(named(/Agent started.*Brain.*<i>PC is 70% busy, you are at it<\/i>/))
   assert.ok(named(/Agent started.*UI.*<i>first in the order<\/i>/))
   // The board says where each agent is, its head's computer too, and how busy each team computer is
   const board = h.boardOf(KEY)!
   assert.match(board, /UI\*\*\]?\(?[^·]*· 💻 PC ·|UI.{0,80}· .{0,3} PC ·/)
   assert.match(board, /Rooms.{0,80}· .{0,3} Mac ·/)
-  assert.match(board, /<footer>.*PC 60% 👤 · .{0,3} Mac 5%.*<\/footer>/)
+  assert.match(board, /<footer>.*PC 70% 👤 · .{0,3} Mac 5%.*<\/footer>/)
 
   // An app only on a computer outside the list: the head is told to name it, and naming it asks the user
   h.topics.set(KEY, { teamDevices: ['mac'], mode: 'all' })
