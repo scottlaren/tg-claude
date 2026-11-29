@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.4
+
+- **Agents really go to the Mac.** A head that named its own project was sent back to its own computer: the project was looked for on the Mac as it was, not found, and the head named the PC instead. Its own project now travels through git as if left out. The line about a started agent says "the head chose it" when the head picked the computer itself.
+
+### Русский
+
+- **Агенты правда уходят на Mac.** Хед, который называл свой проект, возвращался на свой компьютер: проект искали на Mac как есть, не находили, и хед указывал PC. Теперь его собственный проект едет через git, как будто его не указали. В строке о запуске агента написано «выбрал хед», если компьютер выбрал сам хед.
+
 ## 0.20.3
 
 - **Team computers take more.** A computer nobody is at now takes agents up to 90% processor instead of 85%, and one you are at up to 65% instead of 50%.
