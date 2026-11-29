@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.6
+
+- **Agent names without quotes.** When a head names its agent in quotes, the bot makes the name a link and drops the quotes: «review» becomes just review, as a link to its topic.
+
+### Русский
+
+- **Имена агентов без кавычек.** Если хед пишет имя агента в кавычках, бот делает его ссылкой и убирает кавычки: вместо «review» будет просто review, ссылкой на его топик.
+
 ## 0.20.5
 
 - **A busy computer is passed by even when the head names it.** If the head asks for a team computer that is over its limit while another team computer has room, the agent goes to the one with room. The line about its start says so, for example "the head asked for PC, but it is 100% busy, you are at it". A task for an app still goes only to a computer that has it.
