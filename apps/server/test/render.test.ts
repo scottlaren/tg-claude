@@ -230,6 +230,24 @@ test('counts read right in Russian, and a head\'s steps say what it does with it
   assert.equal(toolStep('mcp__team__set_agent_model', { agent: 'Кот', model: 'opus' }), '🧠 Кот: opus')
 })
 
+test('a skill read shows which skill it is, and the folded steps name the skills the answer used', () => {
+  setLang('ru')
+  assert.equal(toolStep('mcp__skills__read_skill', { name: 'max-figma-review' }), '📚 max-figma-review')
+  assert.equal(toolStep('mcp__skills__read_skill', { name: 'blender-core', file: 'SKILL.md' }), '📚 blender-core')
+  assert.equal(toolStep('mcp__skills__read_skill', { name: 'blender-core', file: 'reference/api.md' }), '📚 blender-core · `reference/api.md`')
+  assert.equal(toolStep('mcp__device__read_file', { path: 'C:\\Users\\x\\.claude\\skills\\ae-render\\SKILL.md' }), '📚 ae-render')
+  assert.equal(toolStep('mcp__device__read_file', { path: 'docs/README.md' }), '📖 `docs/README.md`')
+  assert.equal(toolStep('mcp__skills__install_skill', { source: '3a11eddd' }), '🧩 установка скилла `3a11eddd`')
+  const block = stepsBlock([
+    toolStep('mcp__skills__read_skill', { name: 'max-figma-review' }),
+    toolStep('mcp__skills__read_skill', { name: 'max-figma-review', file: 'checks.md' }),
+    toolStep('mcp__skills__read_skill', { name: 'blender-core' }),
+    '⚙️ `ls`',
+  ])
+  assert.match(block, /<summary>.*4 шага · 📚 max-figma-review, blender-core<\/summary>/)
+  assert.doesNotMatch(stepsBlock(['⚙️ `ls`']), /📚/)
+})
+
 test('a topic title from the model is one clean line; quotes come off only around the whole of it', async () => {
   const { cleanTitle } = await import('../src/claude/title.ts')
   assert.equal(cleanTitle('Мини-сайт «Карточка кофейни»'), 'Мини-сайт «Карточка кофейни»')

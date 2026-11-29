@@ -41,10 +41,17 @@ function teamStep(tool: string, input: Input) {
   return null
 }
 
+// A skill read is its own step, so the user sees which one guides the work: from the server, or a SKILL.md on the computer
+const SKILL_ICON = '📚'
+const skillStep = (skill: string, file?: string) => `${SKILL_ICON} ${trunc(skill, 50)}${file ? ` · ${code(trunc(file, 40))}` : ''}`
+const skillOfStep = (step: string) => (step.startsWith(`${SKILL_ICON} `) ? step.slice(SKILL_ICON.length + 1).split(' · ')[0] : null)
+
 // One line per tool call in the live draft and in the folded steps list
 export function toolStep(name: string, input: Input = {}) {
   if (isDeviceTool(name)) {
     const t = deviceToolOf(name)
+    const skillFile = t === 'read_file' ? str(input.path).replace(/\\/g, '/').match(/([^/]+)\/SKILL\.md$/i) : null
+    if (skillFile) return skillStep(skillFile[1])
     if (t === 'list_apps') return `${STEP_ICON[t]} ${tr('apps', 'приложения')}`
     const arg = t === 'run_command' ? trunc(commandLine(input), 70)
       : t === 'open_app' || t === 'close_app' ? [str(input.app), str(input.file)].filter(Boolean).join(' ')
@@ -67,6 +74,9 @@ export function toolStep(name: string, input: Input = {}) {
   if (name === 'mcp__schedule__schedule_task') return `⏰ ${trunc(str(input.name), 60)}`
   if (name === 'mcp__topic_name__rename_topic') return `✏️ ${trunc(str(input.name), 60)}`
   if (name === 'mcp__survey__ask_survey') return `📋 ${(input.questions as unknown[] | undefined)?.length ?? 0} ${tr('questions', 'вопр.')}`
+  if (name === 'mcp__skills__read_skill') return skillStep(str(input.name), input.file && !/^SKILL\.md$/i.test(str(input.file)) ? str(input.file) : undefined)
+  if (name === 'mcp__skills__install_skill') return `🧩 ${tr('install skill', 'установка скилла')} ${code(trunc(str(input.source), 50))}`
+  if (name === 'mcp__skills__remove_skill') return `🧩 ${tr('remove skill', 'удаление скилла')} ${trunc(str(input.name), 50)}`
   if (name === 'mcp__computer__copy_files') return `📦 ${code(trunc(str(input.path), 50))} ${input.direction === 'fetch' ? '←' : '→'} ${str(input.computer)}`
   if (name.startsWith('mcp__team__')) {
     const step = teamStep(name.slice('mcp__team__'.length), input)
@@ -337,7 +347,8 @@ export function stepsBlock(steps: string[], durationMs?: number, finished = true
   const shown = steps.slice(0, 80)
   const more = steps.length - shown.length
   const list = shown.map(s => `- ${s}`).join('\n') + (more > 0 ? `\n- …${tr(`${more} more`, `и ещё ${more}`)}` : '')
-  const meta = [stepsWord(steps.length), durationMs ? formatDuration(durationMs) : null, cost].filter(Boolean).join(' · ')
+  const skills = [...new Set(steps.map(skillOfStep).filter(Boolean))]
+  const meta = [stepsWord(steps.length), durationMs ? formatDuration(durationMs) : null, cost, skills.length ? `${SKILL_ICON} ${skills.join(', ')}` : null].filter(Boolean).join(' · ')
   return `<details><summary>${finished ? claudeEmoji('done') : '🔧'} ${meta}</summary>\n\n${list}\n\n</details>`
 }
 
