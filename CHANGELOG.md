@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.2
+
+- **You see where each agent works, and why there.** With team computers chosen, the "Team" board names every agent's computer and shows how busy each team computer is, with 👤 where you are at it. The line about a started agent says why the bot passed the computers ahead of it, for example "PC is 92% busy, you are at it".
+
+### Русский
+
+- **Видно, где работает каждый агент и почему там.** Когда выбраны компьютеры команды, на доске «Команда» у каждого агента указан его компьютер, а внизу загрузка каждого компьютера команды, с 👤 там, где ты сидишь. В строке о запуске агента сказано, почему бот пропустил компьютеры выше по очереди, например «PC занят на 92%, ты за ним».
+
 ## 0.20.1
 
 - **Roblox Studio on a Mac.** The agent now finds the MCP server that Studio carries inside the app on a Mac, as it did on Windows. Placement sends a task for Roblox Studio to a computer that has its server, the PC included.
