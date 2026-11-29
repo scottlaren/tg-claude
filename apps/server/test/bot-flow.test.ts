@@ -2008,11 +2008,18 @@ process.exit(m ? spawnSync('git', [m[1], ${JSON.stringify(remote)}], { stdio: 'i
   // The user sees where it went and why, in their own words
   assert.ok(named(/Agent started.*Rooms.*Mac.*<i>PC is 92% busy<\/i>/), 'the reason is shown')
 
+  // The head naming its own project changes nothing: it still goes where the bot places it
+  assert.match(await h.teamOf(KEY).start({ name: 'Doors', task: 'doors', project: 'game', model: 'sonnet', effort: 'medium' }), /^Started «Doors» on Mac \(placed by load/)
+  // A computer the head names itself is said to be its choice
+  assert.match(await h.teamOf(KEY).start({ name: 'Here', task: 'here', device: 'PC', model: 'sonnet', effort: 'medium' }), /^Started «Here» on PC, project game /)
+  assert.ok(named(/Agent started.*Here.*<i>the head chose it<\/i>/))
+  for (const name of ['Doors', 'Here']) await h.teamOf(KEY).remove({ agent: name })
+
   // The user at the PC keeps half of it, its place first in the order all the same
   load(pc, 40, 10)
   assert.match(await h.teamOf(KEY).start({ name: 'UI', task: 'ui', model: 'sonnet', effort: 'medium' }), /^Started «UI» on PC \(placed by load: PC 40% busy with the user at it\), project game /)
   load(pc, 70, 10)
-  assert.match(await h.teamOf(KEY).start({ name: 'Brain', task: 'brain', model: 'sonnet', effort: 'medium' }), /^Started «Brain» on Mac \(placed by load: Mac 20% busy; PC 70% busy with the user at it, over 65%\)/)
+  assert.match(await h.teamOf(KEY).start({ name: 'Brain', task: 'brain', model: 'sonnet', effort: 'medium' }), /^Started «Brain» on Mac \(placed by load: Mac 35% busy; PC 70% busy with the user at it, over 65%\)/)
   assert.equal(agentOn('Brain'), 'mac', 'the agent placed on the Mac before counts there until it reports')
   assert.ok(named(/Agent started.*Brain.*<i>PC is 70% busy, you are at it<\/i>/))
   assert.ok(named(/Agent started.*UI.*<i>first in the order<\/i>/))

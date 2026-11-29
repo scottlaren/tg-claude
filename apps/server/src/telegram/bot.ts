@@ -1872,6 +1872,15 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
     }
   }, 30_000).unref()
 
+  // The head's project by any of its names: its id, its folder, or the repository it is a worktree of
+  function isHeadProject(head: Topic, name: string) {
+    const list = gateway.device(head.deviceId ?? '')?.projects ?? []
+    const own = list.find(x => x.id === head.projectId)
+    const root = own?.worktreeOf ? list.find(x => x.id === own.worktreeOf) : undefined
+    const want = name.trim().toLowerCase()
+    return [head.projectId, own?.name, root?.name, root?.id].some(n => n?.toLowerCase() === want)
+  }
+
   // Why the bot chose this computer, for the user: what was wrong with each one ahead of it in the order
   const passedText = (p: Passed) => {
     const name = mdText(p.name)
@@ -2101,6 +2110,9 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         let why = placed && 'to' in placed ? placed.why : ''
         let fellBack: string | undefined
         // On another computer the head's project goes there through git; one the bot chose falls back to the head's own
+        // The head's own project named on another computer is the same as leaving it out: it goes there through git.
+        // Named, it was looked for there as it was and not found, and the head fell back to its own computer
+        if (a.project && head.deviceId && dev.id !== head.deviceId && isHeadProject(head, a.project)) a = { ...a, project: undefined }
         if (!a.project && !a.new_project && head.deviceId && head.projectId && dev.id !== head.deviceId) {
           const there = await projectThere(headKey, dev)
           if (typeof there !== 'string') a = { ...a, project: there.id }
@@ -2111,8 +2123,8 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
           } else return there
         }
         // Said before placedOn: the agent just placed doesn't count against the computers it passed by
-        const shownWhy = placed && 'to' in placed ? placedNote(order, dev.id, a.app, /over its limit/.test(placed.why), fellBack) : ''
-        if (placed) placedOn(dev.id)
+        const shownWhy = placed && 'to' in placed ? placedNote(order, dev.id, a.app, /over its limit/.test(placed.why), fellBack)
+          : want && order.length ? tr('the head chose it', 'выбрал хед') : ''
         let project: Project | undefined
         if (a.new_project) {
           const out = await gateway.request(dev.id, { projectId: '', bindingVersion: 0, tool: 'create_project', params: { name: a.new_project } })
@@ -2141,6 +2153,8 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
           browser: !!head.browser && head.deviceId === dev.id, worktree,
         })
         topics.set(headKey, { workers: [...team, key] })
+        // Counted once it is really there: a start that failed on the way adds no load
+        if (placed) placedOn(dev.id)
         log.info('agent started', { head: headKey, worker: key, name: a.name, device: dev.id, project: project.id, branch: worktree?.branch, model: a.model, effort: a.effort, profile: profiles.nameOf(t.profile) })
         const shown = await sayFolded(key, `<b>${topicA(headKey, tr('🧭 Task from the head', '🧭 Задача от хеда'))}</b> · ${esc(placeOf(t))} · 🧠 ${esc(mindOf(t))}`, a.task)
         await sendRich(chatId, headTopic, `${tr('🤖 Agent started', '🤖 Запущен агент')} **${topicMd(key, a.name)}** · ${placeOf(t)} · 🧠 ${mindOf(t)}${shownWhy ? `  \n<i>${shownWhy}</i>` : ''}`).catch(() => {})

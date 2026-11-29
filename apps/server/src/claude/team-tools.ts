@@ -44,7 +44,7 @@ export function createTeamServer(h: TeamHandlers, families: string[], profiles: 
           task: z.string().min(1).max(8000),
           doing: z.string().max(60).optional().describe("What it works on, a few words in the user's language, e.g. \"Shop menu\": shown on your team's pinned board. Always give it"),
           device: team.length
-            ? z.string().optional().describe(`Leave it out: the bot places the agent on the team's computers, which the user chose and ordered (${team.join(', ')}), by how busy each is and by app. Name one only when the task must run there; one outside these needs the user's yes, by a button`)
+            ? z.string().optional().describe(`Leave it out, and project too: the bot places the agent on the team's computers, which the user chose and ordered (${team.join(', ')}), by how busy each is and by app, and brings this topic's project there. Name one only when the task must run on that very computer, never out of habit or because this project lives here; one outside these needs the user's yes, by a button`)
             : z.string().optional().describe("Computer id or name; default: this topic's computer, or the only one online"),
           ...(team.length > 0 && {
             app: z.string().max(60).optional().describe('The desktop app the task needs, by its name as list_apps gives it (e.g. Roblox Studio, Blender): the agent goes to a team computer that has it, however busy'),
