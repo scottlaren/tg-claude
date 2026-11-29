@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.1
+
+- **Roblox Studio on a Mac.** The agent now finds the MCP server that Studio carries inside the app on a Mac, as it did on Windows. Placement sends a task for Roblox Studio to a computer that has its server, the PC included.
+
+### Русский
+
+- **Roblox Studio на Mac.** Агент теперь находит MCP-сервер, который Studio носит внутри приложения на Mac, как раньше на Windows. Раздача отправляет задачу для Roblox Studio на компьютер с этим сервером, и на PC тоже.
+
 ## 0.20.0
 
 - **Agents spread over your computers.** In `/team` you tick the computers the head's agents may use and put them in order. A new agent goes to the first one with room: under 85% processor, or 50% while you are at it, so half stays yours. When all are busy it goes to the least busy one, and a task for Blender or Roblox Studio goes to where that app is. The project follows through git. A computer outside the list only gets an agent after you confirm with a button.
