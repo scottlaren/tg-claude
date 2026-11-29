@@ -1,7 +1,8 @@
 // A head names its agents in its answers, and each name should be the way to that agent's topic. Asking the model to
 // write the link is not enough: a head with months of «floor» behind it goes on writing «floor». So the bot does it,
 // on the answer itself. Only where the text marks a name as a name: in quotes, in bold, in code, or after the word
-// «agent». A bare word is left alone: «prod» is also where a release goes
+// «agent». A bare word is left alone: «prod» is also where a release goes. The quotes come off a name made a link: the
+// link marks it already, and the user would rather read the name alone (Scott, 2026-11-29)
 
 export type Way = { name: string, link: string }
 
@@ -19,7 +20,7 @@ function inText(text: string, ways: Way[]) {
     const n = escape(name)
     const to = (said: string) => `[${said}](${link})`
     out = out
-      .replace(new RegExp(`([${OPEN}])(${n})([${CLOSE}])`, 'giu'), (_m, a: string, said: string, b: string) => `${a}${to(said)}${b}`)
+      .replace(new RegExp(`[${OPEN}](${n})[${CLOSE}]`, 'giu'), (_m, said: string) => to(said))
       .replace(new RegExp(`\\*\\*(${n})\\*\\*`, 'giu'), (_m, said: string) => `**${to(said)}**`)
       .replace(new RegExp(`((?:агент[а-яё]*|agents?)\\s+)(${n})(?![\\p{L}\\p{N}_-])`, 'giu'), (_m, before: string, said: string) => `${before}${to(said)}`)
   }
@@ -40,5 +41,8 @@ export function linkNames(md: string, ways: Way[]) {
     out += way ? `[${code!.trim()}](${way.link})` : m[0]
     at = m.index + m[0].length
   }
-  return out + inText(md.slice(at), sorted)
+  out += inText(md.slice(at), sorted)
+  // A link the head wrote itself, in quotes: the same
+  for (const { link } of sorted) out = out.replace(new RegExp(`[${OPEN}](\\[[^\\]\\n]+\\]\\(${escape(link)}\\))[${CLOSE}]`, 'gu'), '$1')
+  return out
 }
