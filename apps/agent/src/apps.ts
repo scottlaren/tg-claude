@@ -24,7 +24,8 @@ const CLOSE_WAIT_MS = 20_000
 // Expands `*` path segments (C:\Program Files\Roblox\Versions\*\RobloxStudioBeta.exe), newest first
 export function resolveExe(pattern: string): string | null {
   const parts = pattern.split(/[\\/]/)
-  let candidates = [parts[0] || sep]
+  // A drive alone (C:) is the folder current on that drive, not its root: Program Files* would be looked for there
+  let candidates = [parts[0] ? (/^[a-z]:$/i.test(parts[0]) ? parts[0] + sep : parts[0]) : sep]
   for (const part of parts.slice(1)) {
     if (!part.includes('*')) {
       candidates = candidates.map(c => join(c, part))

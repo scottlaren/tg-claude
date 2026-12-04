@@ -6,6 +6,7 @@ import type { McpServerConfig } from './mcp.ts'
 import type { AppConfig } from './apps.ts'
 import { memoryDirOf } from './context.ts'
 import { knownMcpServers } from './mcp-known.ts'
+import { knownApps } from './apps-known.ts'
 import type { Zone } from './workspace.ts'
 
 // A Mac's host name ends in «.local» (its name on the local network): the bot shows the computer without it
@@ -184,7 +185,8 @@ export function loadConfig(file = configFile(), home = homedir()): AgentConfig {
     shell: raw.shell || defaultShell(),
     projects,
     mcpServers,
-    apps: raw.apps ?? {},
+    // What is installed here and known, under what the config says itself
+    apps: { ...(raw.deviceId === CLOUD_DEVICE_ID ? {} : knownApps(deviceOs(), Object.keys(mcpServers))), ...(raw.apps ?? {}) },
     zones: (raw.zones ?? []).filter((z: Zone) => isDir(z.path)).map((z: Zone) => ({ path: realpathSync(z.path), exclude: z.exclude ?? [] })),
     missingZones: (raw.zones ?? []).filter((z: Zone) => !isDir(z.path)).map((z: Zone) => z.path),
     browserProxyPort: Number.isInteger(raw.browserProxyPort) ? raw.browserProxyPort : 1089,
