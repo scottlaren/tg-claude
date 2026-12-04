@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.7
+
+- **Claude opens Roblox Studio by itself.** Roblox Studio joins After Effects and Blender among the apps Claude can open and close, on Windows and on a Mac, without asking for the screen. The computer finds known apps at every start, so an app installed later shows up without setting the computer up again.
+
+### Русский
+
+- **Claude сам открывает Roblox Studio.** Roblox Studio теперь в одном списке с After Effects и Blender: Claude открывает и закрывает его сам, на Windows и на Mac, без доступа к экрану. Компьютер ищет знакомые программы при каждом запуске, так что программа, поставленная позже, появляется сама, без повторной настройки.
+
 ## 0.20.6
 
 - **Agent names without quotes.** When a head names its agent in quotes, the bot makes the name a link and drops the quotes: «review» becomes just review, as a link to its topic.
