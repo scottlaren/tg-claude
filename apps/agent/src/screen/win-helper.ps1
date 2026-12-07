@@ -106,19 +106,38 @@ public static class Scr {
 
   public static int[] WindowRect(long id) { var r = Bounds(new IntPtr(id)); return new int[] { r.L, r.T, r.R - r.L, r.B - r.T }; }
 
+  // Windows gives the foreground only to the process that had the last input, and the agent runs in the background:
+  // Figma on the PC stayed behind (2026-12-06). Each way below is tried only when the one before it failed
   public static bool Focus(long id) {
     var h = new IntPtr(id);
     if (IsIconic(h)) ShowWindow(h, 9);
+    if (Front(h)) return true;
+    // A mouse move of nothing makes the last input ours, and moves nothing
+    Mouse(MOVE, 0);
+    if (Front(h)) return true;
+    // Alt held over the switch counts as well
+    Key(0x12, false, false);
+    var ok = Front(h);
+    Key(0x12, true, false);
+    if (ok) return true;
+    // Last: down to the taskbar and back up, which activates it
+    ShowWindow(h, 6);
+    ShowWindow(h, 9);
+    Thread.Sleep(200);
+    return Front(h);
+  }
+
+  static bool Front(IntPtr h) {
     uint pid;
     var mine = GetCurrentThreadId();
     var theirs = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
-    // Windows lets a process take the foreground only from the one that has it: join its input for a moment
-    AttachThreadInput(mine, theirs, true);
+    // Joining the input of the window in front for a moment lets this thread take the foreground from it
+    var joined = theirs != mine && AttachThreadInput(mine, theirs, true);
     BringWindowToTop(h);
-    var ok = SetForegroundWindow(h);
-    AttachThreadInput(mine, theirs, false);
+    SetForegroundWindow(h);
+    if (joined) AttachThreadInput(mine, theirs, false);
     Thread.Sleep(120);
-    return ok || GetForegroundWindow() == h;
+    return GetForegroundWindow() == h;
   }
 
   public static long Foreground() { return GetForegroundWindow().ToInt64(); }
