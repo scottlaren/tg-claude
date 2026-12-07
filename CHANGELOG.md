@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.8
+
+- **Claude brings a window to the front on Windows.** Windows sometimes refused to bring a window forward for Claude's screen tool, so a click or a shortcut such as Ctrl+Alt+P went nowhere: this happened with Figma on the PC. When the first way fails, the tool now tries three more before it gives up.
+
+### Русский
+
+- **Claude выводит окно вперёд на Windows.** Иногда Windows не давал инструменту экрана вывести окно на передний план, и клик или сочетание вроде Ctrl+Alt+P уходили в никуда: так было с Figma на PC. Если первый способ не сработал, инструмент теперь пробует ещё три, прежде чем сдаться.
+
 ## 0.20.7
 
 - **Claude opens Roblox Studio by itself.** Roblox Studio joins After Effects and Blender among the apps Claude can open and close, on Windows and on a Mac, without asking for the screen. The computer finds known apps at every start, so an app installed later shows up without setting the computer up again.
