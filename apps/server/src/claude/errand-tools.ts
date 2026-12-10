@@ -15,7 +15,7 @@ export function createErrandServer(computers: string[], run: (p: Errand) => Prom
     name: ERRAND_SERVER,
     tools: [tool(
       'browse_on_computer',
-      `Do something in Chrome on one of the user's computers whose Chrome this session can't reach (${computers.join(', ')}): another computer, or this one when its Chrome is signed in to another Claude account. A separate short Claude session on that Chrome's account does the task there, with its sign-ins, and answers with what it found and screenshots. For when the user asks for Chrome and this topic has none of its own, asks to look on that computer, or a site is signed in to only there; this topic's own Chrome, when on, comes first. It sees nothing of this conversation: give a self-contained task (where to go, what to find or do, what to bring back). When the Claude account that Chrome is signed in to has spent its limit, the errand goes to another computer's Chrome by itself, and the answer says where it was done. A computer that is offline is waited for briefly; when nothing could be done, the answer names each computer and why.`,
+      `Do something in Chrome on one of the user's computers whose Chrome this session can't reach (${computers.join(', ')}): another computer, or this one when its Chrome is signed in to another Claude account. A separate short Claude session on that Chrome's account does the task there, with its sign-ins, and answers with what it found and screenshots. For when the user asks for Chrome and this topic has none of its own, asks to look on that computer, or a site is signed in to only there; this topic's own Chrome, when on, comes first. It sees nothing of this conversation: give a self-contained task (where to go, what to find or do, what to bring back). When the Claude account that Chrome is signed in to has spent its limit, the errand goes to another computer's Chrome by itself, and the answer says where it was done. A computer that is offline is waited for briefly; when nothing could be done, the answer names each computer and why. Files of this topic's computer can go into a page there: give their full paths in the task, and the errand uploads them with file_upload.`,
       {
         computer: z.enum(computers as [string, ...string[]]),
         task: z.string().min(1).max(4000),
@@ -36,6 +36,7 @@ export const errandRules = (from: string) => `
 # An errand
 You run a task in the browser for Claude working with the user on "${from}"; it reads your answer, the user doesn't. Nobody answers questions: decide yourself, and on a login page or a CAPTCHA stop and say so.
 - Do only the task: no purchases, no messages or posts sent, nothing deleted, no passwords typed.
+- A file the task names by its path is on "${from}": give that path to file_upload as it is, and the bot brings the file over. Then check by the page's text that the site took it.
 - Answer briefly with what you found or did, facts and links. When a picture helps, take a screenshot with save_to_disk and put its path on a line of its own as "SCREENSHOT: <path>", two at most.`
 
 // Paths of the screenshots the errand named, in its order

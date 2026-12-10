@@ -7180,7 +7180,8 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
             if (signal.aborted) return 'Stopped.'
             const c = classifyChrome(tool, input, { bound: b, device: target.name, selected: picked })
             if (typeof c === 'object') return c.deny
-            if (c !== 'select') return true
+            // A file from the topic's computer, as in the topic's own Chrome: the errand had none to give the page
+            if (c !== 'select') return tool === `mcp__${CHROME_SERVER}__file_upload` && Array.isArray(input.paths) ? uploadFromComputer(key, input) : true
             try {
               await lock.acquire(b.deviceId, errandKey, signal)
             } catch {

@@ -998,6 +998,41 @@ test('Chrome on another computer: a short session on that computer\'s profile do
   await turn
 })
 
+test('a file from the topic\'s computer goes into a page in another computer\'s Chrome: the errand gets it brought over', async () => {
+  const { createHash } = await import('node:crypto')
+  const h = start({ elsewhere: true, profiles: { list: () => ['main', 'work'], nameOf: (n?: string) => n ?? 'main' } })
+  h.registry.setProfile('mac', 'work')
+  const png = Buffer.from('89504e470d0a1a0a', 'hex')
+  const asked: string[] = []
+  h.gateway.request = (async (_d: string, r: { tool: string, params: { path?: string } }) => {
+    if (r.tool === 'browser_proxy') return { ok: true, result: { supported: true, on: true, pending: false, running: true, port: 1089 } }
+    if (r.tool !== 'file_get') return { ok: true, result: { files: [] } }
+    asked.push(String(r.params.path))
+    return { ok: true, result: { name: 'badge.png', size: png.length, mime: 'image/png', mtime: 1, sha256: createHash('sha256').update(png).digest('hex'), data: png.toString('base64') } }
+  }) as never
+  await h.text('make the badge on the mac')
+  const turn = h.processQueue(KEY)
+  await until(() => h.runs.length === 1)
+  const tools = (h.runs[0].o.botServers?.browser_elsewhere as unknown as ErrandTools).instance._registeredTools
+  assert.match(tools.browse_on_computer.description, /give their full paths in the task, and the errand uploads them with file_upload/)
+  const call = tools.browse_on_computer.handler({ computer: 'Mac', task: 'upload C:/game/badge.png as the badge' })
+  await until(() => h.runs.length === 2)
+  const errand = h.runs[1]
+  assert.match(errand.o.append, /A file the task names by its path is on "PC": give that path to file_upload as it is/)
+  assert.equal((await chromeStep(errand, 'select_browser', { deviceId: 'mac-chrome' })).hookSpecificOutput.permissionDecision, 'allow')
+  await (errand.o.chrome as unknown as { PostToolUse: { hooks: ((...a: unknown[]) => Promise<unknown>)[] }[] }).PostToolUse[0].hooks[0]({ hook_event_name: 'PostToolUse', tool_name: 'mcp__claude-in-chrome__select_browser', tool_input: {}, tool_response: 'Selected' }, 'x', { signal: new AbortController().signal })
+  const up = await chromeStep(errand, 'file_upload', { ref: 'r1', paths: ['C:/game/badge.png'] }) as Verdict & { hookSpecificOutput: { updatedInput?: { paths: string[] } } }
+  assert.equal(up.hookSpecificOutput.permissionDecision, 'allow', up.hookSpecificOutput.permissionDecisionReason)
+  assert.deepEqual(asked, ['C:/game/badge.png'], 'pulled from the topic\'s computer')
+  const staged = up.hookSpecificOutput.updatedInput!.paths[0]
+  assert.match(staged, /browser-uploads[\\/][0-9a-f]+[\\/]badge\.png$/)
+  assert.deepEqual(readFileSync(staged), png)
+  errand.finish({ text: 'Uploaded.' })
+  await call
+  h.runs[0].finish()
+  await turn
+})
+
 test('Chrome whose account has spent its limit and no other Chrome to go to: no session is started, and Claude is told when it resets', async () => {
   const reset = Math.round(Date.now() / 1000) + 3600
   const h = start({
