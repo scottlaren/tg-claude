@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.9
+
+- **Files upload through another computer's Chrome too.** When the topic works through Chrome on another computer (or the same computer under another Claude account), a picture from the topic's computer can now go into a page there: the bot brings the file over, as it already did for the topic's own Chrome. Before, such an upload was refused, and Claude asked you to do it by hand.
+
+### Русский
+
+- **Файлы загружаются и через Chrome другого компьютера.** Когда топик работает через Chrome на другом компьютере (или на этом же, но под другим аккаунтом Claude), картинку с компьютера топика теперь можно загрузить на страницу: бот сам перенесёт файл, как уже делал для собственного Chrome топика. Раньше такая загрузка не проходила, и Claude просил сделать это руками.
+
 ## 0.20.8
 
 - **Claude brings a window to the front on Windows.** Windows sometimes refused to bring a window forward for Claude's screen tool, so a click or a shortcut such as Ctrl+Alt+P went nowhere: this happened with Figma on the PC. When the first way fails, the tool now tries three more before it gives up.
