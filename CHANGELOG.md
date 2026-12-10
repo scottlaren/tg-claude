@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.10
+
+- **/profile works in a topic.** The command picks a topic's Claude profile, but it answered only in the private chat, while topics live in groups: a topic's profile couldn't be switched at all. It now works in the topic itself. When others read the group, it shows the profile names without the accounts behind them.
+
+### Русский
+
+- **/profile работает в топике.** Команда выбирает профиль Claude для топика, но отвечала только в личке, а топики живут в группах: профиль топика нельзя было сменить вовсе. Теперь она работает в самом топике. Если группу читают другие, она показывает имена профилей без аккаунтов за ними.
+
 ## 0.20.9
 
 - **Files upload through another computer's Chrome too.** When the topic works through Chrome on another computer (or the same computer under another Claude account), a picture from the topic's computer can now go into a page there: the bot brings the file over, as it already did for the topic's own Chrome. Before, such an upload was refused, and Claude asked you to do it by hand.
