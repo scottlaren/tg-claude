@@ -173,7 +173,8 @@ const CHROME_CONNECT_MS = 8000
 const PICK_MAX = 20
 
 // Accounts, pairing codes, the state of the server: not for a group, where others may read along
-const PRIVATE_ONLY = ['users', 'devices', 'pair', 'github', 'tools', 'profile', 'profiles', 'diag', 'update', 'cleanup']
+// /profile is a topic's own and works there: where others read along, without the accounts behind the names
+const PRIVATE_ONLY = ['users', 'devices', 'pair', 'github', 'tools', 'profiles', 'diag', 'update', 'cleanup']
 // Nothing to do in a group with no topics
 const TOPICS_ONLY = ['topic', 'team', 'delete']
 const NO_TOPICS = () => tr('This group has no topics, so there is nothing for this to work on. Turn on Topics in its settings to get topics and agents.', 'В этой группе нет тем, поэтому здесь это не работает. Включи «Темы» в настройках группы: появятся топики и агенты.')
@@ -1473,7 +1474,8 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
     const names = profiles.list()
     const st = await Promise.all(names.map(n => profiles.status(n)))
     const current = profiles.nameOf(t.profile)
-    const account = (s: (typeof st)[number]) => (s.loggedIn ? `${planLabel(s.plan)} · ${maskEmail(s.email)}` : tr('not signed in', 'вход не выполнен'))
+    const shown = await mayReveal(ctx.chat.id)
+    const account = (s: (typeof st)[number]) => (!s.loggedIn ? tr('not signed in', 'вход не выполнен') : shown ? `${planLabel(s.plan)} · ${maskEmail(s.email)}` : tr('signed in', 'вход выполнен'))
     const many = names.length > 1
     const devProfile = t.deviceId ? registry.profileOf(t.deviceId) : undefined
     const devName = t.deviceId ? deviceName(t.deviceId) : ''

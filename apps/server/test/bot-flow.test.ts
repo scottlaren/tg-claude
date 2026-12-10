@@ -299,12 +299,28 @@ test('an anonymous admin hears why once, and gets nowhere', async () => {
 test('what shows accounts or pairing codes works only in private', async () => {
   const h = start()
   h.workspaces.add(GROUP, { title: 'Roblox', addedBy: OWNER })
-  for (const command of ['users', 'devices', 'pair', 'github', 'tools', 'profile', 'profiles', 'diag', 'update', 'cleanup']) {
+  for (const command of ['users', 'devices', 'pair', 'github', 'tools', 'profiles', 'diag', 'update', 'cleanup']) {
     h.reset()
     await h.text(GROUP, OWNER, `/${command}`, 5)
     assert.equal(h.said().length, 1, command)
     assert.match(textOf(h.said()[0]), /only in the private chat/, command)
   }
+})
+
+test('/profile is the topic\'s own: it works in the topic, and with others reading along the accounts stay unsaid', async () => {
+  const h = start()
+  h.workspaces.add(GROUP, { title: 'Roblox', addedBy: OWNER })
+  await h.text(GROUP, OWNER, '/profile', 5)
+  assert.match(textOf(h.said()[0]), /Claude profile in this topic: main/)
+  assert.equal(h.said()[0].payload.message_thread_id, 5)
+  // Read along by others (a fresh bot: the count of members is kept for a minute)
+  const company = start()
+  company.workspaces.add(GROUP, { title: 'Roblox', addedBy: OWNER })
+  company.setMembers(3)
+  await company.text(GROUP, OWNER, '/profile', 5)
+  assert.match(textOf(company.said()[0]), /Claude profile in this topic: main/)
+  assert.match(textOf(company.said()[0]), /signed in/)
+  assert.doesNotMatch(textOf(company.said()[0]), /plan unknown/)
 })
 
 test('a button with a sign-in or a pairing code does nothing in a group', async () => {
