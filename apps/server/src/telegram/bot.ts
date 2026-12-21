@@ -429,6 +429,9 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
   }
   upgradeModels()
   void models.refresh()
+  // And once more soon after: in the first second of a new version Claude Code still gave the list from before it (Opus 5.5
+  // on the day of 5.6), and gave the new one minutes later
+  setTimeout(() => void models.refresh(), 2 * 60_000).unref()
   setInterval(() => void models.refresh(), 6 * 3600_000).unref()
   const live = new Map<string, Live>()
   const pending = new Map<number, Pending>()
