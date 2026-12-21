@@ -97,10 +97,12 @@ function harness(devices: ReturnType<typeof computer>[] = [], dir = mkdtempSync(
     [STRANGERS_GROUP]: { id: STRANGERS_GROUP, type: 'supergroup', title: 'Theirs', is_forum: true },
   }
   let botMember: Record<string, unknown> = { status: 'administrator', can_manage_topics: true, can_delete_messages: true }
+  let topicsRefused = false
   let thread = 100
   const deleted = new Set<number>()
   bot.api.config.use(async (_prev, method, payload) => {
     calls.push({ method, payload: payload as Record<string, unknown> })
+    if (method === 'createForumTopic' && topicsRefused) return { ok: false, error_code: 400, description: 'Bad Request: not enough rights to create a topic' } as never
     if (method === 'setMessageReaction' && deleted.has((payload as { message_id: number }).message_id)) {
       return { ok: false, error_code: 400, description: 'Bad Request: message to react not found' } as never
     }
@@ -144,6 +146,7 @@ function harness(devices: ReturnType<typeof computer>[] = [], dir = mkdtempSync(
     owners,
     calls,
     setMembers: (x: number) => { members = x },
+    refuseTopics: () => { topicsRefused = true },
     setChat: (id: number, c: Record<string, unknown>) => { chats[id] = { id, ...c } },
     setBotMember: (m: Record<string, unknown>) => { botMember = m },
     // What the bot said or did, without the answers to taps
@@ -305,6 +308,17 @@ test('what shows accounts or pairing codes works only in private', async () => {
     assert.equal(h.said().length, 1, command)
     assert.match(textOf(h.said()[0]), /only in the private chat/, command)
   }
+})
+
+test('/topic refused in a group asks for the admin right to manage topics, not for BotFather', async () => {
+  const h = start()
+  h.workspaces.add(GROUP, { title: 'Roblox', addedBy: OWNER })
+  h.refuseTopics()
+  await h.text(GROUP, OWNER, '/topic Head')
+  const said = textOf(h.said().at(-1)!)
+  assert.match(said, /Couldn't create the topic:<\/b> Bad Request: not enough rights to create a topic/)
+  assert.match(said, /admin of this group with the right to manage topics/)
+  assert.doesNotMatch(said, /BotFather/)
 })
 
 test('/profile is the topic\'s own: it works in the topic, and with others reading along the accounts stay unsaid', async () => {

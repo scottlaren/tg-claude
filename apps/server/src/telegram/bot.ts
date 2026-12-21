@@ -4896,7 +4896,11 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
       if (inheritWorkspace(topicKey(ctx.chat.id, topic.message_thread_id))) return void await sendRich(ctx.chat.id, topic.message_thread_id, tr('New topic: write your task here.', 'Новый топик: пиши задачу здесь.'))
       await sendPicker(ctx.chat.id, topic.message_thread_id, tr('New topic.', 'Новый топик.'))
     } catch (e) {
-      await ctx.reply(tr(`⚠️ <b>Couldn't create the topic:</b> ${esc(failureText(e))}\nTurn topics on: @BotFather → the bot → Bot Settings → Threaded Mode.`, `⚠️ <b>Не получилось создать топик:</b> ${esc(failureText(e))}\nВключи топики: @BotFather → бот → Bot Settings → Threaded Mode.`), HTML)
+      // Topics in the private chat are the bot's setting; in a group, an admin's right that the bot lacks
+      const hint = ctx.chat.type === 'private'
+        ? tr('Turn topics on: @BotFather → the bot → Bot Settings → Threaded Mode.', 'Включи топики: @BotFather → бот → Bot Settings → Threaded Mode.')
+        : tr('Make me an admin of this group with the right to manage topics: group settings → Administrators → me → "Manage topics". Then send /topic again.', 'Сделай меня админом группы с правом управлять темами: настройки группы → Администраторы → я → «Управление темами». Потом снова отправь /topic.')
+      await ctx.reply(tr(`⚠️ <b>Couldn't create the topic:</b> ${esc(failureText(e))}\n${hint}`, `⚠️ <b>Не получилось создать топик:</b> ${esc(failureText(e))}\n${hint}`), HTML)
     }
   })
 
