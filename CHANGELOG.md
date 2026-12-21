@@ -2,6 +2,16 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.11
+
+- **Opus 5.6 and Sonnet 5.6.** The bot runs on a newer Claude Agent SDK (0.3.354), which knows the models released on December 21. They show up in the model menu by themselves, and topics on Opus or Sonnet move to them.
+- **The right advice when /topic can't make a topic in a group.** In a group the bot sent you to BotFather's Threaded Mode, which is about the private chat. It now says what a group needs: the bot as an admin with the right to manage topics.
+
+### Русский
+
+- **Opus 5.6 и Sonnet 5.6.** Бот работает на новом Claude Agent SDK (0.3.354), который знает модели, вышедшие 21 декабря. Они сами появятся в меню моделей, а топики на Opus и Sonnet перейдут на них.
+- **Верная подсказка, когда /topic не может создать топик в группе.** В группе бот отправлял в Threaded Mode у BotFather, а это настройка для лички. Теперь он говорит, что нужно группе: сделать бота админом с правом управлять темами.
+
 ## 0.20.10
 
 - **/profile works in a topic.** The command picks a topic's Claude profile, but it answered only in the private chat, while topics live in groups: a topic's profile couldn't be switched at all. It now works in the topic itself. When others read the group, it shows the profile names without the accounts behind them.
