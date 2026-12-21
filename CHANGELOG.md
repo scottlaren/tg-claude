@@ -2,6 +2,14 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.12
+
+- **New models show up right after an update.** The bot asked for the list of models only at its start, when Claude Code could still answer with the old one, and `/model` kept showing it for up to an hour. It now asks again two minutes later.
+
+### Русский
+
+- **Новые модели видны сразу после обновления.** Бот спрашивал список моделей только при запуске, когда Claude Code ещё мог ответить старым, и `/model` показывал его до часа. Теперь бот переспрашивает через две минуты.
+
 ## 0.20.11
 
 - **Opus 5.6 and Sonnet 5.6.** The bot runs on a newer Claude Agent SDK (0.3.354), which knows the models released on December 21. They show up in the model menu by themselves, and topics on Opus or Sonnet move to them.
