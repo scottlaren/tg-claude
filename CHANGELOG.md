@@ -2,6 +2,16 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.14
+
+- **Heads learn of new models by themselves.** A head under way went on by the list of models it had seen earlier: with Opus back, it still said agents can't have it. It is now told which models its agents can have, with their versions, whenever that changes.
+- **No quotes inside agent links either.** A head's own link such as [«Car»] now shows as just Car.
+
+### Русский
+
+- **Хеды сами узнают о новых моделях.** Хед в начатом разговоре судил по списку моделей, который видел раньше: Opus вернулся, а он всё говорил, что агентам его не дают. Теперь бот сообщает хеду, какие модели можно дать агентам и каких версий, каждый раз, когда это меняется.
+- **Кавычек нет и внутри ссылок на агентов.** Если хед сам написал ссылку вида [«Машина»], останется просто Машина.
+
 ## 0.20.13
 
 - **Each profile has its own models.** The bot asked only the main profile for its models and showed them everywhere: when that account's subscription stopped, Opus and Fable were gone from `/model` in every topic and heads couldn't give them to agents. `/model` and heads now go by the topic's own profile.
