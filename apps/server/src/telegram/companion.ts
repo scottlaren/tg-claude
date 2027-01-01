@@ -2,7 +2,7 @@ import { InlineKeyboard, InputFile, type Bot, type Context } from 'grammy'
 import type { Message } from 'grammy/types'
 import type { Log } from '../log.ts'
 import type { Owners } from '../owners.ts'
-import type { ModelCatalog } from '../models.ts'
+import type { ModelBook } from '../models.ts'
 import type { Profiles } from '../profiles.ts'
 import { REMINDERS_EACH, KEEP_MESSAGES, type ChatMsg, type Companion, type CompanionStore, type Reminder } from '../companions.ts'
 import { COMPANION_READ, COMPANION_SEARCH, FIND_PICTURE, REMIND, type companionTurn, type RemindArgs } from '../claude/companion.ts'
@@ -199,7 +199,7 @@ export function createCompanion({ bot, store, owners, models, profiles, log, zon
   bot: Bot
   store: CompanionStore
   owners: Owners
-  models: ModelCatalog
+  models: ModelBook
   profiles: Profiles
   log: Log
   zone: () => string
@@ -247,10 +247,10 @@ export function createCompanion({ bot, store, owners, models, profiles, log, zon
   const usageKept = new Map<string, { at: number, line: string }>()
   let swept = now()
 
-  const allowedModels = () => models.list().filter(m => FAMILIES.includes(m.family))
+  const allowedModels = (c?: Companion) => models.of(profiles.nameOf(c?.profile)).list().filter(m => FAMILIES.includes(m.family))
   // The chat's model while it is still one a chat may use, else the middle one
   const modelOf = (c: Companion) => {
-    const list = allowedModels()
+    const list = allowedModels(c)
     return (list.find(m => m.value === c.model) ?? list.find(m => m.family === 'sonnet') ?? list[0])?.value ?? 'sonnet'
   }
   const cheapModel = () => allowedModels().find(m => m.family === 'haiku')?.value ?? 'haiku'
@@ -916,8 +916,8 @@ export function createCompanion({ bot, store, owners, models, profiles, log, zon
       }
     }
     if (what === 'mdl') {
-      if (!value) return list(tr('Model for this chat', 'Модель для этого чата'), allowedModels().map(m => ({ text: m.label, data: `${k}:mdl:${m.value}` })))
-      if (allowedModels().some(m => m.value === value)) set({ model: value })
+      if (!value) return list(tr('Model for this chat', 'Модель для этого чата'), allowedModels(store.get(chatId)).map(m => ({ text: m.label, data: `${k}:mdl:${m.value}` })))
+      if (allowedModels(store.get(chatId)).some(m => m.value === value)) set({ model: value })
     }
     if (what === 'lim') {
       if (!value) return list(tr('Answers a day, for the whole chat', 'Ответов в день на весь чат'), DAILY_CHOICES.map(n => ({ text: dailyLabel(n), data: `${k}:lim:${n}` })))

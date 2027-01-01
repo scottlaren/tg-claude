@@ -26,7 +26,7 @@ import {
   classifyChrome, chromeHooks, createBrowserLock, listBrowsers, sameOs, isChromeTool, surelyThroughServer, chromeScreenshot, CHROME_SERVER, type Browser,
 } from '../claude/chrome.ts'
 import type { BrowserStore } from '../browsers.ts'
-import type { Profiles, ProfileUsage, Window } from '../profiles.ts'
+import { isUnpaid, type Profiles, type ProfileUsage, type Window } from '../profiles.ts'
 import { startLogin, startMcpLogin, type LoginRun, type McpLoginRun } from '../login.ts'
 import { installLines } from '../install.ts'
 import type { AgentBundles } from '../bundle.ts'
@@ -62,7 +62,7 @@ import { appEmoji, animatePayload, claudeEmoji, hashtag, plainEmoji, thinkingSta
 import { topicTitle } from '../claude/title.ts'
 import { createTeamServer, isTeamTool, TEAM_READ, TEAM_SERVER, type TeamHandlers } from '../claude/team-tools.ts'
 import { placeAgent, passedBy, busyOf, capOf, userAt, LOAD_FRESH_MS, BUSY_MAX, PRESENT_MAX, type Seat, type Passed } from '../placement.ts'
-import { createModelCatalog, type ModelCatalog } from '../models.ts'
+import { createModelBook } from '../models.ts'
 import { createNetWatch } from '../claude/netwatch.ts'
 import { createDrafter, type Drafter } from './drafter.ts'
 import { createQueueStore } from './queue-store.ts'
@@ -409,21 +409,33 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
 
   // The models to pick from, as the account lists them, so a new one needs no release. A topic or group that chose an
   // older version of a family moves to its newest: it chose Fable, not Fable 5.1
-  const models: ModelCatalog = createModelCatalog({
-    file: join(cfg.dataDir, 'models.json'),
-    fetch: () => profiles.models(profiles.defaultName),
+  const models = createModelBook({
+    names: () => [...new Set([profiles.defaultName, ...profiles.list()])],
+    fileOf: name => join(cfg.dataDir, name === profiles.defaultName ? 'models.json' : `models-${name}.json`),
+    fetch: name => profiles.models(name),
+    paid: async name => profiles.paid(name),
     onChange: () => upgradeModels(),
   })
-  const agentModel = (family: string) => models.list().find(m => m.family === family)?.value ?? family
+  const modelsOf = (profile?: string) => models.of(profiles.nameOf(profile))
+  const agentModel = (family: string, profile?: string) => modelsOf(profile).list().find(m => m.family === family)?.value ?? family
+  // Why a head can't have this model for an agent on this profile, or null. A list without it may be an old one: asked again
+  async function lacksModel(family: string, profile: string | undefined, what: (others: string[]) => string) {
+    const name = profiles.nameOf(profile)
+    if (models.offers(name, family)) return null
+    await Promise.race([models.of(name).refresh(), pause(5000)])
+    if (models.offers(name, family)) return null
+    const others = profiles.list().filter(n => n !== name && models.offers(n, family))
+    return `The profile ${name} doesn't offer ${family} now, only ${models.of(name).list().map(m => m.family).join(', ')}.${others.length ? ` ${what(others)}` : ''}`
+  }
   function upgradeModels() {
     for (const [key, t] of topics.entries()) {
-      const to = t.model && models.upgrade(t.model)
+      const to = t.model && modelsOf(t.profile).upgrade(t.model)
       if (!to) continue
       topics.set(key, { model: to })
       log.info('model upgraded', { key, from: t.model, to })
     }
     for (const w of workspaces.list()) {
-      const to = w.model && models.upgrade(w.model)
+      const to = w.model && modelsOf().upgrade(w.model)
       if (to) workspaces.update(w.chatId, { model: to })
     }
   }
@@ -1082,27 +1094,36 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
   // One line under «where the topic works»: which model answers and how to change it
   const modelLine = (t: Topic) => tr(`🧠 Model: <b>${esc(modelLabel(modelOf(t)))}</b> · ${t.effort ?? cfg.effort} — change: /model`, `🧠 Модель: <b>${esc(modelLabel(modelOf(t)))}</b> · ${t.effort ?? cfg.effort} — сменить: /model`)
 
+  const unpaidText = (name: string) => tr(
+    `💳 **The subscription of the profile ${name} isn't working**: most likely it has ended or a payment didn't go through. Until then it answers on no model. Check it in [Claude's billing settings](https://claude.ai/settings/billing), or pick another profile: /profile`,
+    `💳 **Подписка профиля ${name} не работает**: скорее всего, она закончилась или не прошёл платёж. Пока так, он не ответит ни на какой модели. Проверь [оплату в настройках Claude](https://claude.ai/settings/billing) или выбери другой профиль: /profile`,
+  )
+
   // One message, three rows: tapping a button changes the topic and redraws the message in place
   function modelMenu(t: Topic) {
     const model = modelOf(t)
-    const picked = models.choice(model)?.value
+    // What the topic's own account offers
+    const offered = modelsOf(t.profile)
+    const picked = offered.choice(model)?.value
     // Only the levels this model takes
-    const efforts = models.efforts(model)
+    const efforts = offered.efforts(model)
     const effort = t.effort ?? cfg.effort
     const kb = new InlineKeyboard()
-    models.list().forEach(m => kb.text(`${m.value === picked ? '• ' : ''}${m.label}`, `mdl:${m.value}`))
+    offered.list().forEach(m => kb.text(`${m.value === picked ? '• ' : ''}${m.label}`, `mdl:${m.value}`))
     kb.row()
     efforts.forEach(e => kb.text(`${e === effort ? '• ' : ''}${e}`, `eff:${e}`))
     kb.row()
       .text(`${t.verbose ? '' : '• '}${tr('🗜 Concise', '🗜 Кратко')}`, 'vrb:0')
       .text(`${t.verbose ? '• ' : ''}${tr('📖 Detailed', '📖 Подробно')}`, 'vrb:1')
     const rows: RichButton[][] = [
-      models.list().map(m => ({ text: `${m.value === picked ? '• ' : ''}${m.label}`, data: `mdl:${m.value}` })),
+      offered.list().map(m => ({ text: `${m.value === picked ? '• ' : ''}${m.label}`, data: `mdl:${m.value}` })),
       efforts.map(e => ({ text: `${e === effort ? '• ' : ''}${e}`, data: `eff:${e}` })),
       [{ text: `${t.verbose ? '' : '• '}${tr('🗜 Concise', '🗜 Кратко')}`, data: 'vrb:0' }, { text: `${t.verbose ? '• ' : ''}${tr('📖 Detailed', '📖 Подробно')}`, data: 'vrb:1' }],
     ]
+    const name = profiles.nameOf(t.profile)
     const md = [
       `### 🧠 ${mdText(modelSummary(t))}`,
+      models.isUnpaid(name) ? unpaidText(name) : '',
       `<footer>${tr('Effort: how much the model thinks before answering. Low is cheaper and faster, xhigh and max deeper and pricier.  \nConcise: no preambles, recaps or long summaries.', 'Усилие — сколько модель думает перед ответом: low дешевле и быстрее, xhigh и max глубже и дороже.  \nКратко — без вступлений, пересказов и итоговых простыней.')}</footer>`,
     ].join('\n\n')
     const text = [
@@ -1116,15 +1137,16 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
   bot.command('model', async ctx => {
     const topicId = topicOf(ctx.msg)
     // A list hours old is asked again, a few seconds at most: the menu then has a model that came out since
-    if (models.stale()) await Promise.race([models.refresh(), pause(5000)])
-    const { md, rows } = modelMenu(topics.get(topicKey(ctx.chat.id, topicId)))
+    const t = topics.get(topicKey(ctx.chat.id, topicId))
+    await Promise.race([models.check(profiles.nameOf(t.profile)), pause(8000)])
+    const { md, rows } = modelMenu(t)
     return sendChoice(ctx.chat.id, topicId, md, rows, goKeyboard(rows))
   })
 
   bot.callbackQuery(/^(mdl|eff|vrb):([\w.[\]-]+)$/, async ctx => {
     const key = topicKey(ctx.chat!.id, topicOf(ctx.callbackQuery.message))
     const [, kind, value] = ctx.match
-    if (kind === 'mdl' && models.list().some(m => m.value === value)) topics.set(key, { model: value })
+    if (kind === 'mdl' && modelsOf(topics.get(key).profile).list().some(m => m.value === value)) topics.set(key, { model: value })
     else if (kind === 'eff' && (EFFORTS as readonly string[]).includes(value)) topics.set(key, { effort: value as Effort })
     else if (kind === 'vrb') topics.set(key, { verbose: value === '1' })
     else return ctx.answerCallbackQuery()
@@ -2094,6 +2116,8 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         if (team.length + waiting.length >= agentsMax(headKey) && !chained) return `You already have ${agentsMax(headKey)} agents, the most this topic allows: remove one first (remove_agent), or the user raises the limit with the buttons under /team${agentsMax(headKey) < Math.max(...AGENTS_CHOICES) ? '' : ' (it is at its highest now)'}.`
         if (find(a.name) || sameName(waiting, a.name)) return `An agent named «${a.name}» already exists: pick another name or message it.`
         if (a.profile && !(await profiles.status(a.profile).catch(() => null))?.loggedIn) return `The profile ${a.profile} isn't signed in to Claude: leave profile out, or the user signs it in with /profiles.`
+        const lacking = await lacksModel(a.model, a.profile ?? head.profile, others => `Start it with profile "${others[0]}", or on another model.`)
+        if (lacking) return lacking
         if (a.after) {
           if (!find(a.after) && !sameName(waiting, a.after)) return missing(a.after)
           topics.set(headKey, { waitingAgents: [...waiting, { ...a, after: a.after }] })
@@ -2168,7 +2192,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         // The head's permissions apply live (modeOf) and so does its Claude profile; Chrome too when on the
         // same computer. The head picks the model
         const t = topics.set(key, {
-          head: headKey, workerName: a.name, workerDoing: a.doing, model: agentModel(a.model), effort: a.effort, profile: a.profile ? a.profile : head.profile, ...(a.profile && { profileOwn: true }), usedAt: Date.now(),
+          head: headKey, workerName: a.name, workerDoing: a.doing, model: agentModel(a.model, a.profile ?? head.profile), effort: a.effort, profile: a.profile ? a.profile : head.profile, ...(a.profile && { profileOwn: true }), usedAt: Date.now(),
           browser: !!head.browser && head.deviceId === dev.id, worktree,
         })
         topics.set(headKey, { workers: [...team, key] })
@@ -2198,7 +2222,9 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         const k = find(agent)
         if (!k) return missing(agent)
         if (!model && !effort) return 'Give a model, an effort or both.'
-        const t = topics.set(k, { ...(model && { model: agentModel(model) }), ...(effort && { effort }) })
+        const lacking = model && await lacksModel(model, topics.get(k).profile, others => `${others.join(', ')} does: the user moves the agent there with /profile in its topic.`)
+        if (lacking) return lacking
+        const t = topics.set(k, { ...(model && { model: agentModel(model, topics.get(k).profile) }), ...(effort && { effort }) })
         log.info('agent model', { agent: k, model, effort })
         await say(k, tr(`🧭 The head changed the model: 🧠 **${mindOf(t)}**`, `🧭 Хед сменил модель: 🧠 **${mindOf(t)}**`))
         return `«${agent}» now runs on ${mindOf(t)} from its next turn${live.get(k)?.busy ? ' (the current one keeps its settings)' : ''}.`
@@ -6597,7 +6623,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
   }
   bot.callbackQuery('csn:go', async ctx => {
     const key = topicKey(ctx.chat!.id, topicOf(ctx.callbackQuery.message))
-    topics.set(key, { model: agentModel('sonnet') })
+    topics.set(key, { model: agentModel('sonnet', topics.get(key).profile) })
     log.info('switched to sonnet from the spend card', { key })
     await ctx.answerCallbackQuery(tr('Sonnet from the next task', 'Sonnet со следующей задачи'))
     await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard().text(tr('🧠 Sonnet from the next task', '🧠 Sonnet со следующей задачи'), 'noop') }).catch(() => {})
@@ -7178,7 +7204,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
           prompt: p.task,
           cwd: workDir,
           sessionId: null,
-          model: agentModel('sonnet'),
+          model: agentModel('sonnet', profile),
           effort: 'medium',
           env: profiles.env(profile),
           append: browserBlock(target.name, b.deviceId) + errandRules(dev!.name),
@@ -7532,6 +7558,9 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
       enqueue(chatId, topicId, prompt, { images, reply: false, fromMode: l.modeCap, ownAnswers: l.ownerSpoke, silent: true, scheduleId: [...l.runs][0], shownId: replyTo })
       return { text: '', paused: true, moved: true, note: tr(`🔀 on ${spare}`, `🔀 на ${spare}`) }
     }
+    const unpaid = isUnpaid(res.errorKind)
+    if (unpaid) models.note(profileName, false)
+    else if (!res.aborted && !res.isError) models.note(profileName, true)
     if (!res.aborted && (limitHit || signIn)) {
       const reset = epochMs(profiles.lastLimit(profileName)?.resetsAt)
       const others = []
@@ -7556,11 +7585,12 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
           ? tr(`⏳ **The limit of the profile ${profileName} is reached.** I'll go on by myself after it resets, ${resetTag(until)}. What you write here waits.`, `⏳ **Лимит профиля ${profileName} исчерпан.** Продолжу сам после сброса, ${resetTag(until)}. Что напишешь здесь, подождёт.`)
           : limitHit
             ? tr(`⏳ The limit of the profile **${profileName}** is reached${reset ? `, resets ${resetTag(reset)}` : ''}. More: /usage. It has stopped this task too many times, so it isn't going on by itself: write anything to pick it up.`, `⏳ Лимит профиля **${profileName}** исчерпан${reset ? `, сброс ${resetTag(reset)}` : ''}. Подробнее — /usage. Он уже слишком много раз останавливал эту задачу, поэтому сама она не продолжится: напиши что-нибудь, чтобы продолжить.`)
+            : unpaid ? unpaidText(profileName)
             : tr(`🔑 The profile **${profileName}** needs a Claude sign-in: /profiles → “Sign in”.`, `🔑 Профилю **${profileName}** нужен вход в Claude: /profiles → «Войти».`),
         others.length ? tr('The session can continue on another profile: it rereads all of it.', 'Сессию можно продолжить на другом профиле — он перечитает её целиком.') : !until ? tr('No other profiles are signed in.', 'Других профилей с выполненным входом нет.') : '',
       ].filter(Boolean).join('\n\n'), kb.inline_keyboard.length ? { reply_markup: kb } : {}))
       if (others.length) offers.open(key, 'retry')
-      return { text: '', paused: !!until, note: limitHit ? tr("⏳ profile's limit reached", '⏳ лимит профиля исчерпан') : tr('🔑 Claude sign-in needed', '🔑 нужен вход в Claude') }
+      return { text: '', paused: !!until, note: limitHit ? tr("⏳ profile's limit reached", '⏳ лимит профиля исчерпан') : unpaid ? tr("💳 the subscription isn't working", '💳 подписка не работает') : tr('🔑 Claude sign-in needed', '🔑 нужен вход в Claude') }
     }
     l.limitAttempts = 0
 

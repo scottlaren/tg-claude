@@ -22,6 +22,9 @@ export type LastLimit = SDKRateLimitInfo & { at: number }
 const window = (w: { utilization: number | null, resets_at: string | null } | null | undefined): Window | undefined =>
   w ? { utilization: w.utilization, resetsAt: w.resets_at } : undefined
 
+// A turn refused for the subscription, not for the sign-in: signing in again changes nothing
+export const isUnpaid = (kind?: string) => kind === 'oauth_org_not_allowed' || kind === 'billing_error'
+
 // The plan by the name people know: `auth status` and /usage still say "max" for an account on Ultra, while the account
 // itself says "Claude Ultra". It takes a run of the CLI, so it is kept for a while, and without it the older word will do
 const PLAN_KEPT_MS = 6 * 3600_000
@@ -142,6 +145,29 @@ export function createProfiles({ defaultDir, cwd, baseEnv, askPlan = askAccountP
         release()
         q.close?.()
       }
+    },
+
+    // Whether the account's subscription works: its sign-in, its plan's name and its list of models all look alright when
+    // it has ended, and only a turn is refused. One word from the cheapest model; refused, it costs nothing
+    async paid(name: string): Promise<boolean | undefined> {
+      const stop = new AbortController()
+      const timer = setTimeout(() => stop.abort(), 20_000)
+      let refused = false
+      try {
+        const q = query({
+          prompt: 'Reply with the single word OK.',
+          options: { cwd, env: { ...baseEnv, CLAUDE_CONFIG_DIR: dir(name) }, model: 'haiku', maxTurns: 1, tools: [], settingSources: [], strictMcpConfig: true, persistSession: false, abortController: stop },
+        })
+        for await (const m of q) {
+          if (m.type === 'assistant' && m.error && isUnpaid(m.error)) refused = true
+          if (m.type === 'result') return refused ? false : m.is_error ? undefined : true
+        }
+      } catch {
+        // The refusal ends the run with an error of its own
+      } finally {
+        clearTimeout(timer)
+      }
+      return refused ? false : undefined
     },
 
     // The models this account offers, as its Claude Code lists them: new ones appear here before any release of ours

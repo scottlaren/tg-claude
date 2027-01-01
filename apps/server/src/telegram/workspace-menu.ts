@@ -4,7 +4,7 @@ import type { Log } from '../log.ts'
 import type { Gateway } from '../gateway.ts'
 import type { Owners } from '../owners.ts'
 import { MODES, type Mode } from '../store.ts'
-import type { ModelCatalog } from '../models.ts'
+import type { ModelBook } from '../models.ts'
 import { groupProjects } from './computers.ts'
 import { setGroupAvatar } from './avatar.ts'
 import type { Workspace, WorkspaceStore } from '../workspaces.ts'
@@ -88,7 +88,7 @@ export function createWorkspaceMenu({ bot, owners, workspaces, models, gateway, 
   bot: Bot
   owners: Owners
   workspaces: WorkspaceStore
-  models: ModelCatalog
+  models: Pick<ModelBook, 'list' | 'label'>
   gateway: Gateway
   log: Log
   sendChoice: (chatId: number, topicId: number | undefined, md: string, rows: RichButton[][], keyboard: InlineKeyboard) => Promise<Choice | null>

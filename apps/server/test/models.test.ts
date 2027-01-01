@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pickLatest, parseModelId, createModelCatalog, FALLBACK_MODELS, type ModelRow } from '../src/models.ts'
+import { pickLatest, parseModelId, createModelCatalog, createModelBook, FALLBACK_MODELS, type ModelRow } from '../src/models.ts'
 
 const all = ['low', 'medium', 'high', 'xhigh', 'max']
 // What the account's Claude Code listed on 2026-11-10, the day after Fable 5.2 came out
@@ -67,11 +67,13 @@ test('asked: the menu follows the account, is kept on disk, and a new model is a
   assert.equal(await c.refresh(), true)
   assert.ok(existsSync(file))
   assert.equal(c.list().find(m => m.family === 'fable')!.value, 'claude-fable-5-2')
-  assert.equal(changed(), 0, 'what it had already')
+  const first = changed()
+  await c.refresh()
+  assert.equal(changed(), first, 'what it had already')
   rows.push({ value: 'claude-sonnet-5-6', resolvedModel: 'claude-sonnet-5-6', displayName: 'Sonnet 5.6' })
   await c.refresh()
   await c.refresh()
-  assert.equal(changed(), 1, 'the same list again is no change')
+  assert.equal(changed(), first + 1, 'the same list again is no change')
   assert.equal(c.list().find(m => m.family === 'sonnet')!.label, 'Sonnet 5.6')
   const again = createModelCatalog({ file, fetch: async () => null })
   assert.deepEqual(again.list(), c.list(), 'a restart starts from the kept list')
@@ -99,4 +101,35 @@ test('names and effort levels: of the menu, and of a model it no longer shows', 
   assert.equal(c.stale(), false)
   t.now += 2 * 3600_000
   assert.equal(c.stale(), true)
+})
+
+test('each profile has its own list; one whose subscription ended is found out, and is well again once paid', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tgcv-book-'))
+  const row = (value: string, id: string, displayName: string): ModelRow => ({ value, resolvedModel: id, displayName })
+  const opus = row('opus', 'claude-opus-5-6', 'Opus 5.6')
+  const rest = [row('sonnet', 'claude-sonnet-5-6', 'Sonnet 5.6'), row('haiku', 'claude-haiku-5-5', 'Haiku 5.5')]
+  const lists: Record<string, ModelRow[]> = { main: rest, work: [opus, ...rest] }
+  let pays: boolean | undefined = false
+  const probed: string[] = []
+  const book = createModelBook({ names: () => ['main', 'work'], fileOf: n => join(dir, `${n}.json`), fetch: async n => lists[n], paid: async n => (probed.push(n), pays) })
+  await book.refresh()
+  assert.deepEqual(book.of('main').list().map(m => m.family), ['sonnet', 'haiku'])
+  assert.deepEqual(book.of('work').list().map(m => m.family), ['opus', 'sonnet', 'haiku'])
+  assert.deepEqual(book.list().map(m => m.family), ['opus', 'sonnet', 'haiku'], 'everything any of them offers')
+  assert.equal(book.label('opus'), 'Opus 5.6', 'named by the list that has it')
+  assert.equal(book.label('claude-nobody-9'), 'claude-nobody-9')
+
+  await book.check('work')
+  assert.deepEqual(probed, [], 'a full list needs no asking')
+  await book.check('main')
+  assert.ok(book.isUnpaid('main') && !book.isUnpaid('work'))
+  // No answer changes nothing
+  pays = undefined
+  await book.check('main')
+  assert.ok(book.isUnpaid('main'))
+  // Paid: the list is asked again at once, not in an hour
+  pays = true
+  lists.main = lists.work
+  await book.check('main')
+  assert.ok(!book.isUnpaid('main') && book.offers('main', 'opus'))
 })

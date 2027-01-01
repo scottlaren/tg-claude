@@ -83,7 +83,7 @@ function harness(devices: ReturnType<typeof computer>[] = [], dir = mkdtempSync(
     inbox: {} as never,
     media: { ffmpeg: null } as never,
     browsers: { get: () => undefined, list: () => [] } as never,
-    profiles: { list: () => [{ name: 'main' }], defaultName: 'main', env: () => ({}), status: async () => ({ loggedIn: true }), carry: () => false, nameOf: () => 'main', removeSession: () => {} } as never,
+    profiles: { list: () => ['main'], defaultName: 'main', env: () => ({}), status: async () => ({ loggedIn: true }), carry: () => false, nameOf: () => 'main', removeSession: () => {} } as never,
     owners,
     updates: updates as never,
   })

@@ -2148,3 +2148,67 @@ test('an agent on a paused computer keeps what comes for it and starts by itself
   await until(() => h.runs.length === 1)
   h.runs[0].finish({ text: 'ok' })
 })
+
+// Two accounts, and the first one's subscription has ended: it lists no Opus
+const endedMain = (paid = false) => {
+  const row = (value: string, id: string, displayName: string) => ({ value, resolvedModel: id, displayName })
+  const rest = [row('sonnet', 'claude-sonnet-5-6', 'Sonnet 5.6'), row('haiku', 'claude-haiku-5-5', 'Haiku 5.5')]
+  return start({
+    profiles: {
+      list: () => ['main', 'work'],
+      nameOf: (n?: string) => n ?? 'main',
+      models: async (n: string) => (n === 'work' ? [row('opus', 'claude-opus-5-6', 'Opus 5.6'), ...rest] : rest),
+      paid: async () => paid,
+    },
+  })
+}
+const shownModels = (h: ReturnType<typeof start>) => {
+  const s = JSON.stringify(h.calls.findLast(c => JSON.stringify(c.payload).includes('mdl:'))!.payload)
+  return { families: [...new Set([...s.matchAll(/mdl:(\w+)/g)].map(m => m[1]))], text: s }
+}
+
+test('/model shows what the topic\'s own profile offers, and says when its subscription isn\'t working', async () => {
+  const h = endedMain()
+  await h.text('/model')
+  const main = shownModels(h)
+  assert.deepEqual(main.families, ['sonnet', 'haiku'])
+  assert.match(main.text, /The subscription of the profile main isn't working/)
+  h.topics.set(KEY, { profile: 'work' })
+  await h.text('/model')
+  const work = shownModels(h)
+  assert.deepEqual(work.families, ['opus', 'sonnet', 'haiku'])
+  assert.doesNotMatch(work.text, /isn't working/)
+  await h.tap('mdl:opus')
+  assert.equal(h.topics.get(KEY).model, 'opus')
+})
+
+test('a turn refused for the subscription says so, not that a sign-in is needed', async () => {
+  const h = endedMain()
+  await h.text('go')
+  const turn = h.processQueue(KEY)
+  await until(() => h.runs.length === 1)
+  h.runs[0].finish({ isError: true, text: 'plan has ended', errorKind: 'oauth_org_not_allowed' } as never)
+  await turn
+  assert.ok(h.said().some(x => /The subscription of the profile main isn't working/.test(x)), h.said().join(' | '))
+  assert.ok(!h.said().some(x => /needs a Claude sign-in/.test(x)))
+})
+
+test('a head on a profile with Opus gives it to an agent; on one without, it hears which profile has it', async () => {
+  const h = endedMain()
+  h.topics.set(KEY, { profile: 'work' })
+  h.topics.set(`${GROUP}:9`, { head: KEY, workerName: 'Ads', profile: 'work', model: 'sonnet' })
+  h.topics.set(`${GROUP}:11`, { head: KEY, workerName: 'Old', profile: 'main', model: 'sonnet' })
+  h.topics.set(KEY, { workers: [`${GROUP}:9`, `${GROUP}:11`] })
+  await h.text('agents')
+  const turn = h.processQueue(KEY)
+  await until(() => h.runs.length === 1)
+  const tools = (h.runs[0].o.botServers?.team as unknown as ErrandTools).instance._registeredTools
+  const call = (tool: string, a: object) => tools[tool].handler(a).then(r => r.content[0].text)
+  await call('set_agent_model', { agent: 'Ads', model: 'opus' })
+  assert.equal(h.topics.get(`${GROUP}:9`).model, 'opus')
+  assert.match(await call('set_agent_model', { agent: 'Old', model: 'opus' }), /^The profile main doesn't offer opus now, only sonnet, haiku\. work does: the user moves the agent there/)
+  assert.equal(h.topics.get(`${GROUP}:11`).model, 'sonnet')
+  assert.match(await call('start_agent', { name: 'New', task: 't', model: 'opus', effort: 'medium', profile: 'main' }), /^The profile main doesn't offer opus now.*Start it with profile "work"/)
+  h.runs[0].finish({ text: 'ok' })
+  await turn
+})

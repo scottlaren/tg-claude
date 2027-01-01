@@ -11,8 +11,8 @@ const FAMILIES = ['opus', 'sonnet', 'haiku', 'fable']
 
 // Until the account has been asked once: what it offered when this was written
 export const FALLBACK_MODELS: ModelChoice[] = [
-  { value: 'opus', label: 'Opus 5.5', family: 'opus', efforts: [...EFFORTS] },
-  { value: 'sonnet', label: 'Sonnet 5.5', family: 'sonnet', efforts: [...EFFORTS] },
+  { value: 'opus', label: 'Opus 5.6', family: 'opus', efforts: [...EFFORTS] },
+  { value: 'sonnet', label: 'Sonnet 5.6', family: 'sonnet', efforts: [...EFFORTS] },
   { value: 'haiku', label: 'Haiku 5.5', family: 'haiku', efforts: [...EFFORTS] },
   { value: 'claude-fable-5-2', label: 'Fable 5.2', family: 'fable', efforts: [...EFFORTS] },
 ]
@@ -104,3 +104,57 @@ export function createModelCatalog({ file, fetch, now = Date.now, staleMs = 3600
   }
 }
 export type ModelCatalog = ReturnType<typeof createModelCatalog>
+
+// The catalogs of all the profiles. Accounts differ in what they offer, and one whose subscription has ended lists only
+// Sonnet and Haiku, with no word why (2027-01-01): asked of one profile for everybody, Opus was gone from every menu
+export function createModelBook({ names, fileOf, fetch, paid, onChange, now, staleMs }: {
+  // The profiles there are, the default one first
+  names: () => string[]
+  fileOf: (name: string) => string
+  fetch: (name: string) => Promise<ModelRow[] | null>
+  // Whether the profile's subscription works, undefined when that couldn't be told
+  paid: (name: string) => Promise<boolean | undefined>
+  onChange?: () => void
+  now?: () => number
+  staleMs?: number
+}) {
+  const catalogs = new Map<string, ModelCatalog>()
+  const unpaid = new Set<string>()
+  const of = (name: string) => {
+    let c = catalogs.get(name)
+    if (!c) catalogs.set(name, c = createModelCatalog({ file: fileOf(name), fetch: () => fetch(name), onChange, now, staleMs }))
+    return c
+  }
+  const all = () => names().map(of)
+  const offers = (name: string, family: string) => of(name).list().some(m => m.family === family)
+  const note = (name: string, works: boolean) => void (works ? unpaid.delete(name) : unpaid.add(name))
+  return {
+    of,
+    offers,
+    // Every family any profile offers, for what is not tied to one
+    list(): ModelChoice[] {
+      const found = new Map<string, ModelChoice>()
+      for (const c of all()) for (const m of c.list()) if (!found.has(m.family)) found.set(m.family, m)
+      const rank = (f: string) => (FAMILIES.includes(f) ? FAMILIES.indexOf(f) : FAMILIES.length)
+      return [...found.values()].sort((a, b) => rank(a.family) - rank(b.family))
+    },
+    // A topic can stand on a model its own profile no longer lists: another's list still names it
+    label(value?: string) {
+      if (!value) return undefined
+      for (const c of all()) if (c.choice(value)) return c.choice(value)!.label
+      return all().map(c => c.label(value)).find(l => l !== value) ?? value
+    },
+    note,
+    isUnpaid: (name: string) => unpaid.has(name),
+    // Before a profile's menu is shown. Every paid plan has Opus, so a list without it is asked about
+    async check(name: string) {
+      const c = of(name)
+      if (c.stale() || unpaid.has(name) || !offers(name, 'opus')) await c.refresh()
+      if (!unpaid.has(name) && offers(name, 'opus')) return
+      const works = await paid(name).catch(() => undefined)
+      if (works !== undefined) note(name, works)
+    },
+    refresh: () => Promise.all(all().map(c => c.refresh())),
+  }
+}
+export type ModelBook = ReturnType<typeof createModelBook>
