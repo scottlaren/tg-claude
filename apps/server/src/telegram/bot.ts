@@ -38,7 +38,7 @@ import { createAppServer, appToolOf } from '../claude/app-tools.ts'
 import { decide } from '../claude/policy.ts'
 import { resolvedPublicUrl, fetchWebMedia, carriesData } from '../net.ts'
 import { createDeviceServer, isDeviceTool, deviceToolOf } from '../claude/device-tools.ts'
-import { offlineAppend, systemAppend, envChangedNote, ECONOMY, browserBlock, computersReport, ownComputerBlock, noProjectAppend, TEAM, teamLinks, scheduleBlock, BROWSER_ASK, agentBlock, HEAD_TASK, HEAD_MESSAGE } from '../claude/prompt.ts'
+import { offlineAppend, systemAppend, envChangedNote, ECONOMY, browserBlock, computersReport, ownComputerBlock, noProjectAppend, TEAM, teamLinks, agentModelsBlock, scheduleBlock, BROWSER_ASK, agentBlock, HEAD_TASK, HEAD_MESSAGE } from '../claude/prompt.ts'
 import { createSurveyServer, ASK_SURVEY, SURVEY_SERVER, type SurveyInput, createTopicServer, createTopicNameServer, createComputerServer, SUGGEST_PROJECT, TOPIC_SERVER, RENAME_TOPIC, TOPIC_NAME_SERVER, SUGGEST_COMPUTER, COMPUTER_SERVER, COPY_TO_COMPUTER, SYNC_BRANCH, WHERE_TO_RUN, type SyncBranch, createDeleteServer, DELETE_SERVER, DELETE_TOPICS, type DeleteTopics, createDeferServer, DEFER_SERVER, DEFER_TASK, createMessageServer, MESSAGE_SERVER, MESSAGE_TOPIC, type TopicMessage } from '../claude/topic-tools.ts'
 import { answerTarget, canTalkOffline, cloneableRemote, computerNameProblem, deferredPrompt, findComputer, groupProjects, modeCapOf, otherComputers, senderCap, stricterMode, topicMessagePrompt, worktreePath } from './computers.ts'
 import { createProjectCopy, MOVE_SKIP } from './project-copy.ts'
@@ -7357,6 +7357,8 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
     const nightPart = (night.on(chatId) ? NIGHT_RULE : '')
     const shiftPart = (shifts.running(key) ? shiftRule(shifts.running(key)!) : shiftOf(key) ? agentShiftRule : '')
     const skillsPart = skillsBlock(skills.list(), ctx?.skills ?? [])
+    // Only a topic that has had agents: one that never had any loads the tools as they are now
+    const agentModelsPart = !t.head && !plainGroup && t.workers ? agentModelsBlock(models.list()) : ''
     // With the computer away the whole of the instructions is another text (offlineAppend), which a conversation that
     // began with the computer on never sees: the part that changes what it may do, in short
     const awayPart = offline ? `\n\n# This topic's computer is offline\n"${deviceName(t.deviceId!)}" is offline right now: until it connects you can't read or change its files, run commands or use its apps. When something needs it, call defer_task for each task and carry on: deferred tasks start by themselves as soon as it connects. Never claim as done what is only deferred, and don't answer from memory of files as if you had just read them.` : ''
@@ -7369,6 +7371,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
       { id: 'screen', text: screenPart, core: true },
       { id: 'held', text: heldPart, core: true },
       { id: 'decisions', text: decisionsPart, core: true },
+      { id: 'agent-models', text: agentModelsPart, core: true },
       { id: 'skills', text: skillsPart },
       { id: 'economy', text: economyPart },
       // The user's own instruction files: a pointer when one changes, its text would be thousands of words in every
@@ -7398,7 +7401,7 @@ export function createBot({ cfg, topics, workspaces, gateway, registry, pairing,
         // §13 mode 1: say it up front instead of letting every change bounce off a denial
         append: (dev && project ? systemAppend(dev, project, dev.id, ctx, Object.keys(cfg.remoteMcp)) : offline ? offlineAppend(Object.keys(cfg.remoteMcp), deviceName(t.deviceId!), t.projectId!) : noProjectAppend(Object.keys(cfg.remoteMcp), gateway.devices().map(d => d.name)))
           + (dev && project && t.head ? ownComputerBlock(dev, isCloud(dev.id)) : '')
-          + browserPart + screenPart + readOnlyPart + (t.head ? agentBlock(t.workerName ?? 'agent', t.worktree?.branch) : (plainGroup ? '' : TEAM + teamLinks(teamWays(key)))) + scheduleBlock(schedules.zoneChosen() ? schedules.zone() : null) + handIn.block(key) + heldPart + economyPart + decisionsPart + nightPart + shiftPart + skillsPart + (chatId > 0 ? WIDGET_PROMPT : ''),
+          + browserPart + screenPart + readOnlyPart + (t.head ? agentBlock(t.workerName ?? 'agent', t.worktree?.branch) : (plainGroup ? '' : TEAM + teamLinks(teamWays(key)))) + agentModelsPart + scheduleBlock(schedules.zoneChosen() ? schedules.zone() : null) + handIn.block(key) + heldPart + economyPart + decisionsPart + nightPart + shiftPart + skillsPart + (chatId > 0 ? WIDGET_PROMPT : ''),
         deviceServer: deviceServer || undefined,
         compactWindow: t.head ? AGENT_WINDOW : TOPIC_WINDOW,
         botServers,

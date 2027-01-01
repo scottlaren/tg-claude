@@ -43,6 +43,10 @@ export function linkNames(md: string, ways: Way[]) {
   }
   out += inText(md.slice(at), sorted)
   // A link the head wrote itself, in quotes: the same
-  for (const { link } of sorted) out = out.replace(new RegExp(`[${OPEN}](\\[[^\\]\\n]+\\]\\(${escape(link)}\\))[${CLOSE}]`, 'gu'), '$1')
+  for (const { link } of sorted) {
+    out = out
+      .replace(new RegExp(`[${OPEN}](\\[[^\\]\\n]+\\]\\(${escape(link)}\\))[${CLOSE}]`, 'gu'), '$1')
+      .replace(new RegExp(`\\[[${OPEN}]([^\\]\\n]+)[${CLOSE}]\\]\\(${escape(link)}\\)`, 'gu'), (_m, said: string) => `[${said}](${link})`)
+  }
   return out
 }

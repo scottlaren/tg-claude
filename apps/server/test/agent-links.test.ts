@@ -14,6 +14,11 @@ test('a head\'s agent named as a name becomes a link to its topic: in quotes, in
   assert.equal(linkNames('Жду `floor` и `prod`.', ways), `Жду [floor](${F}) и [prod](${P}).`)
 })
 
+test('the quotes come off a link the head wrote itself too, around it or inside', () => {
+  assert.equal(linkNames(`1. [«floor»](${F}): high, «[prod](${P})»: medium`, ways), `1. [floor](${F}): high, [prod](${P}): medium`)
+  assert.equal(linkNames('[«Гайд»](https://example.com/a)', ways), '[«Гайд»](https://example.com/a)', 'a link elsewhere stays as it is')
+})
+
 test('a bare word is no name, and what is already code, a link or an address stays as written', () => {
   assert.equal(linkNames('Выкатили на prod, floor тут просто слово.', ways), 'Выкатили на prod, floor тут просто слово.')
   assert.equal(linkNames('агент floors и «floor2»', ways), 'агент floors и «floor2»')

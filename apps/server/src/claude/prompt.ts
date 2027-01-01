@@ -96,6 +96,13 @@ You can be a head and start agents: separate Claude sessions, each in its own Te
 export const teamLinks = (agents: { name: string, link: string }[]) =>
   agents.length ? `\nYour agents' topics:\n${agents.map(a => `- ${a.name}: ${a.link}`).join('\n')}` : ''
 
+// The models a head can give its agents. A tool's description loaded earlier in a conversation stays there as it was: a
+// head went on telling its user that Opus isn't given for agents after it was back (2027-01-01), and never tried
+export const agentModelsBlock = (models: { family: string, label: string }[]) => `
+
+# Models for your agents
+start_agent and set_agent_model take these now: ${models.map(m => `${m.family} (${m.label})`).join(', ')}. It holds over the description of these tools you loaded earlier in this conversation, which can list fewer or older ones: just call the tool. When an agent's profile lacks a model, the tool says so.`
+
 // An agent: one part of a head's task; its final answer of each turn is its report
 export const agentBlock = (name: string, branch?: string) => `
 

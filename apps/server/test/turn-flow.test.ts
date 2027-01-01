@@ -2212,3 +2212,25 @@ test('a head on a profile with Opus gives it to an agent; on one without, it hea
   h.runs[0].finish({ text: 'ok' })
   await turn
 })
+
+test('a head under way is told once which models its agents can have, and again when the list changes', async () => {
+  const row = (value: string, id: string, displayName: string) => ({ value, resolvedModel: id, displayName })
+  const offered = [row('sonnet', 'claude-sonnet-5-6', 'Sonnet 5.6'), row('haiku', 'claude-haiku-5-5', 'Haiku 5.5')]
+  const h = start({ profiles: { list: () => ['main'], nameOf: () => 'main', models: async () => [...offered], paid: async () => true } })
+  h.topics.set(`${GROUP}:9`, { head: KEY, workerName: 'Ads' })
+  h.topics.set(KEY, { workers: [`${GROUP}:9`], told: {} })
+  const ask = async (n: number) => {
+    await h.text('go on')
+    const turn = h.processQueue(KEY)
+    await until(() => h.runs.length === n)
+    h.runs[n - 1].o.onSession?.('sess-1')
+    h.runs[n - 1].finish({ text: 'ok', sessionId: 'sess-1' } as never)
+    await turn
+    return String(h.runs[n - 1].o.prompt)
+  }
+  assert.match(await ask(1), /# Models for your agents\nstart_agent and set_agent_model take these now: sonnet \(Sonnet 5\.6\), haiku \(Haiku 5\.5\)\./)
+  assert.doesNotMatch(await ask(2), /# Models for your agents/, 'said once')
+  offered.unshift(row('opus', 'claude-opus-5-6', 'Opus 5.6'))
+  await h.text('/model')
+  assert.match(await ask(3), /take these now: opus \(Opus 5\.6\), sonnet/)
+})
