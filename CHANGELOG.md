@@ -2,6 +2,16 @@
 
 Each version is a `vX.Y.Z` tag and a GitHub Release with the same text: the bot shows it in the new-version notice, in its own language (from 0.5.3 English first, then Russian under `### Русский`).
 
+## 0.20.13
+
+- **Each profile has its own models.** The bot asked only the main profile for its models and showed them everywhere: when that account's subscription stopped, Opus and Fable were gone from `/model` in every topic and heads couldn't give them to agents. `/model` and heads now go by the topic's own profile.
+- **A subscription that stopped is called that.** When a profile's subscription has ended or a payment didn't go through, `/model` and the refused task say so, with a link to the billing settings. Before, the bot asked you to sign in again, which doesn't help.
+
+### Русский
+
+- **У каждого профиля свои модели.** Бот спрашивал модели только у основного профиля и показывал их везде: когда подписка того аккаунта перестала работать, Opus и Fable пропали из `/model` во всех топиках, а хеды не могли дать их агентам. Теперь `/model` и хеды смотрят на профиль самого топика.
+- **Неработающая подписка так и называется.** Если подписка профиля закончилась или не прошёл платёж, `/model` и отказ в задаче говорят об этом прямо, со ссылкой на оплату. Раньше бот просил войти заново, а это не помогает.
+
 ## 0.20.12
 
 - **New models show up right after an update.** The bot asked for the list of models only at its start, when Claude Code could still answer with the old one, and `/model` kept showing it for up to an hour. It now asks again two minutes later.
